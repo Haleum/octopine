@@ -457,18 +457,27 @@
     recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
     const donePromise = new Promise((resolve) => {
-      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || "video/webm" }));
+      let resolved = false;
+      const finish = () => {
+        if (!resolved) {
+          resolved = true;
+          resolve(new Blob(chunks, { type: mimeType || "video/webm" }));
+        }
+      };
+      recorder.onstop = finish;
+      setTimeout(finish, 11000);
     });
 
     recorder.start(150);
-    const sceneDurationMs = 2800;
+    const sceneDurationMs = 2000;
     const totalMs = frames.length * sceneDurationMs;
     const startTime = performance.now();
 
     await new Promise((resolve) => {
-      function tick(now) {
-        const elapsed = now - startTime;
+      const timer = setInterval(() => {
+        const elapsed = performance.now() - startTime;
         if (elapsed >= totalMs) {
+          clearInterval(timer);
           resolve();
           return;
         }
@@ -492,7 +501,6 @@
           ctx.fillRect(0, 0, canvas.width, canvas.height);
         }
 
-        // Lower-third cinematic caption
         ctx.fillStyle = "rgba(7, 9, 15, 0.72)";
         ctx.fillRect(28, canvas.height - 76, canvas.width - 56, 48);
         ctx.fillStyle = "#22d3ee";
@@ -500,13 +508,10 @@
         ctx.fillStyle = "#f8fafc";
         ctx.font = "600 18px Inter, sans-serif";
         ctx.fillText(String(scene.caption || scene.title || "").slice(0, 64), 46, canvas.height - 46);
-
-        requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
+      }, 41);
     });
 
-    recorder.stop();
+    if (recorder.state !== "inactive") recorder.stop();
     const videoBlob = await donePromise;
     return { videoBlob, frames: frames.map((f) => ({ dataUrl: f.dataUrl, title: f.scene.title })) };
   }

@@ -2,1010 +2,1042 @@ document.addEventListener("DOMContentLoaded", () => {
   "use strict";
 
   const KEYS = {
-    THREADS: "octopine_v2_threads",
-    ACTIVE_ID: "octopine_v2_active_id",
-    MEMORY: "octopine_v2_memory",
-    RULES: "octopine_v2_rules",
-    THEME: "octopine_v2_theme",
-    THINKING: "octopine_v2_thinking",
-    VOICE: "octopine_v2_voice",
-    AUTOSPEAK: "octopine_v2_autospeak"
+    THREADS: "octopine_v3_threads",
+    ACTIVE_ID: "octopine_v3_active_id",
+    MEMORY: "octopine_v3_memory",
+    RULES: "octopine_v3_rules",
+    THEME: "octopine_v3_theme",
+    THINKING: "octopine_v3_thinking",
+    VOICE: "octopine_v3_voice"
   };
 
-  function loadJson(k, fb) {
+  const loadJson = (k, fb) => {
     try {
       const v = localStorage.getItem(k);
       return v ? JSON.parse(v) : fb;
-    } catch (_) {
+    } catch {
       return fb;
     }
-  }
-
-  function saveJson(k, v) {
-    try {
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch (_) {}
-  }
+  };
+  const saveJson = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+  };
 
   const state = {
     threads: loadJson(KEYS.THREADS, []),
-    activeThreadId: localStorage.getItem(KEYS.ACTIVE_ID) || null,
+    activeId: localStorage.getItem(KEYS.ACTIVE_ID) || null,
     memory: loadJson(KEYS.MEMORY, []),
-    pinnedRules: loadJson(KEYS.RULES, []),
+    rules: loadJson(KEYS.RULES, []),
     theme: localStorage.getItem(KEYS.THEME) || "dark",
     thinkingLevel: localStorage.getItem(KEYS.THINKING) || "balanced",
     voice: localStorage.getItem(KEYS.VOICE) || "asteria",
-    autoSpeak: localStorage.getItem(KEYS.AUTOSPEAK) === "true",
-    studioMode: "chat",
-    options: { liveWeb: true, mathGuard: true, autoLearn: true },
+    mode: "chat",
+    modeLocked: false,
+    webSearch: true,
+    mathMode: true,
+    autoLearn: true,
     attachments: [],
-    isGenerating: false,
-    abortController: null
+    isBusy: false,
+    liveStream: null,
+    liveAudioStream: null,
+    liveVadOn: false,
+    liveTtsAudio: null
   };
 
   const $ = (id) => document.getElementById(id);
   const el = {
     sidebar: $("sidebar"),
-    sidebarCollapseBtn: $("sidebarCollapseBtn"),
-    sidebarOpenBtn: $("sidebarOpenBtn"),
+    sidebarToggleBtn: $("sidebarToggleBtn"),
     newChatBtn: $("newChatBtn"),
-    sidebarLiveBtn: $("sidebarLiveBtn"),
-    headerLiveBtn: $("headerLiveBtn"),
-    composerLiveBtn: $("composerLiveBtn"),
     threadList: $("threadList"),
-    memoryCountBadge: $("memoryCountBadge"),
-    rulesCountBadge: $("rulesCountBadge"),
-    openMemoryBtn: $("openMemoryBtn"),
-    openRulesBtn: $("openRulesBtn"),
-    headerDrawerBtn: $("headerDrawerBtn"),
+    memoryCount: $("memoryCount"),
+    rulesCount: $("rulesCount"),
     voiceSelect: $("voiceSelect"),
-    autoSpeakToggle: $("autoSpeakToggle"),
+    liveVoiceSelect: $("liveVoiceSelect"),
     themeToggleBtn: $("themeToggleBtn"),
-    themeLabel: $("themeLabel"),
     themeIcon: $("themeIcon"),
-    statusText: $("statusText"),
-    exportChatBtn: $("exportChatBtn"),
-    exportChatMenu: $("exportChatMenu"),
-    heroSection: $("heroSection"),
-    messageFeed: $("messageFeed"),
-    chatScroll: $("chatScroll"),
+    themeLabel: $("themeLabel"),
+    thinkingControl: $("thinkingControl"),
+    agentToggleBtn: $("agentToggleBtn"),
+    heroEmpty: $("heroEmpty"),
+    messagesEl: $("messagesEl"),
+    chatCanvas: $("chatCanvas"),
+    modeStrip: $("modeStrip"),
+    modeLockBtn: $("modeLockBtn"),
     attachmentTray: $("attachmentTray"),
     promptInput: $("promptInput"),
     fileInput: $("fileInput"),
     attachBtn: $("attachBtn"),
-    toggleWebBtn: $("toggleWebBtn"),
-    toggleMathBtn: $("toggleMathBtn"),
-    toggleLearnBtn: $("toggleLearnBtn"),
-    micInputBtn: $("micInputBtn"),
+    webToggle: $("webToggle"),
+    mathToggle: $("mathToggle"),
+    learnToggle: $("learnToggle"),
+    micBtn: $("micBtn"),
+    liveOrbBtn: $("liveOrbBtn"),
+    liveLaunchBtn: $("liveLaunchBtn"),
+    headerLiveBtn: $("headerLiveBtn"),
     sendBtn: $("sendBtn"),
-    rightDrawer: $("rightDrawer"),
-    closeDrawerBtn: $("closeDrawerBtn"),
-    tabMemoryBtn: $("tabMemoryBtn"),
-    tabRulesBtn: $("tabRulesBtn"),
-    drawerMemoryPane: $("drawerMemoryPane"),
-    drawerRulesPane: $("drawerRulesPane"),
+    dropOverlay: $("dropOverlay"),
+    exportChatBtn: $("exportChatBtn"),
+    exportChatMenu: $("exportChatMenu"),
+    memoryModal: $("memoryModal"),
+    memoryBtn: $("memoryBtn"),
+    sidebarMemoryBtn: $("sidebarMemoryBtn"),
+    sidebarRulesBtn: $("sidebarRulesBtn"),
+    memoryCloseBtn: $("memoryCloseBtn"),
     newMemoryInput: $("newMemoryInput"),
     addMemoryBtn: $("addMemoryBtn"),
-    clearMemoryBtn: $("clearMemoryBtn"),
     memoryList: $("memoryList"),
     newRuleInput: $("newRuleInput"),
     addRuleBtn: $("addRuleBtn"),
-    clearRulesBtn: $("clearRulesBtn"),
     rulesList: $("rulesList"),
+    cmdPalette: $("cmdPalette"),
+    cmdPaletteBtn: $("cmdPaletteBtn"),
+    cmdSearchInput: $("cmdSearchInput"),
+    cmdResults: $("cmdResults"),
     liveModal: $("liveModal"),
-    liveVoiceSelect: $("liveVoiceSelect"),
-    liveOrb: $("liveOrb"),
-    liveStateLabel: $("liveStateLabel"),
-    liveTranscript: $("liveTranscript"),
-    liveMicBtn: $("liveMicBtn"),
+    liveCloseBtn: $("liveCloseBtn"),
+    liveVideoPreview: $("liveVideoPreview"),
+    liveVideoPlaceholder: $("liveVideoPlaceholder"),
+    liveCamBtn: $("liveCamBtn"),
+    liveScreenBtn: $("liveScreenBtn"),
+    liveAskViewBtn: $("liveAskViewBtn"),
+    liveVisualizer: $("liveVisualizer"),
+    liveStatusText: $("liveStatusText"),
+    liveTranscriptLog: $("liveTranscriptLog"),
+    livePttBtn: $("livePttBtn"),
+    liveVadBtn: $("liveVadBtn"),
     liveInterruptBtn: $("liveInterruptBtn"),
-    liveHandsFreeToggle: $("liveHandsFreeToggle"),
-    liveEndBtn: $("liveEndBtn"),
-    dropOverlay: $("dropOverlay")
+    toastContainer: $("toastContainer")
   };
+
+  function toast(msg) {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = msg;
+    el.toastContainer.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(KEYS.THEME, theme);
+    el.themeIcon.textContent = theme === "dark" ? "☀" : "☾";
+    el.themeLabel.textContent = theme === "dark" ? "Ivory Light" : "Obsidian Dark";
+  }
 
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/>/g, "&gt;");
   }
 
-  function formatInline(text) {
-    let s = escapeHtml(text);
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    return s;
-  }
-
-  // FIXED MARKDOWN RENDERER: Groups consecutive ordered & unordered list items into a single <ol> or <ul>
-  function renderMarkdown(rawMd) {
-    const text = String(rawMd || "").replace(/\r\n/g, "\n");
+  function renderMarkdown(md) {
+    const src = String(md || "").replace(/\r\n/g, "\n");
     const codeBlocks = [];
-    const withPlaceholders = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const withPlaceholders = src.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const idx = codeBlocks.length;
-      codeBlocks.push({ lang: lang || "text", code: code.replace(/\n$/, "") });
-      return `\n@@CODEBLOCK_${idx}@@\n`;
+      codeBlocks.push(`<pre><code class="lang-${escapeHtml(lang)}">${escapeHtml(code.trimEnd())}</code></pre>`);
+      return `@@CODEBLOCK_${idx}@@`;
     });
 
     const lines = withPlaceholders.split("\n");
-    const htmlParts = [];
-    let i = 0;
+    const out = [];
+    let inUl = false;
+    let inOl = false;
 
-    while (i < lines.length) {
+    const closeLists = () => {
+      if (inUl) { out.push("</ul>"); inUl = false; }
+      if (inOl) { out.push("</ol>"); inOl = false; }
+    };
+
+    const inlineFormat = (txt) => {
+      let s = escapeHtml(txt);
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      return s;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const trimmed = line.trim();
 
+      if (trimmed.startsWith("@@CODEBLOCK_")) {
+        closeLists();
+        const idx = Number(trimmed.replace(/[^0-9]/g, ""));
+        out.push(codeBlocks[idx] || "");
+        continue;
+      }
       if (!trimmed) {
-        i++;
         continue;
       }
 
-      const cbMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
-      if (cbMatch) {
-        const blk = codeBlocks[Number(cbMatch[1])];
-        const safeCode = escapeHtml(blk.code);
-        htmlParts.push(
-          `<div class="code-block-wrap"><div class="code-block-hdr"><span>${escapeHtml(blk.lang)}</span><button class="code-copy-btn" data-copy-code="1">Copy</button></div><pre><code>${safeCode}</code></pre></div>`
-        );
-        i++;
-        continue;
-      }
-
-      // Headings
-      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
       if (hMatch) {
+        closeLists();
         const lvl = hMatch[1].length;
-        htmlParts.push(`<h${lvl}>${formatInline(hMatch[2])}</h${lvl}>`);
-        i++;
+        out.push(`<h${lvl}>${inlineFormat(hMatch[2])}</h${lvl}>`);
         continue;
       }
 
-      // Blockquote
-      if (trimmed.startsWith("> ")) {
-        const bqLines = [];
-        while (i < lines.length && lines[i].trim().startsWith("> ")) {
-          bqLines.push(formatInline(lines[i].trim().slice(2)));
-          i++;
-        }
-        htmlParts.push(`<blockquote>${bqLines.join("<br/>")}</blockquote>`);
+      const olMatch = line.match(/^\s*(\d+)\.\s+(.+)$/);
+      if (olMatch) {
+        if (inUl) { out.push("</ul>"); inUl = false; }
+        if (!inOl) { out.push("<ol>"); inOl = true; }
+        out.push(`<li>${inlineFormat(olMatch[2])}</li>`);
         continue;
       }
 
-      // Ordered List — Group ALL consecutive "1. ", "2. ", etc. into ONE <ol>
-      if (/^\d+\.\s+/.test(trimmed)) {
-        const items = [];
-        while (i < lines.length) {
-          const t = lines[i].trim();
-          const m = t.match(/^\d+\.\s+(.+)$/);
-          if (!m) break;
-          items.push(`<li>${formatInline(m[1])}</li>`);
-          i++;
+      const ulMatch = line.match(/^(\s*)[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        const isNestedUnderOl = inOl && ulMatch[1].length >= 2;
+        if (isNestedUnderOl) {
+          out.push(`<div style="margin-left:18px;">• ${inlineFormat(ulMatch[2])}</div>`);
+        } else {
+          if (inOl) { out.push("</ol>"); inOl = false; }
+          if (!inUl) { out.push("<ul>"); inUl = true; }
+          out.push(`<li>${inlineFormat(ulMatch[2])}</li>`);
         }
-        htmlParts.push(`<ol>${items.join("")}</ol>`);
         continue;
       }
 
-      // Unordered List — Group ALL consecutive "- " or "* " into ONE <ul>
-      if (/^[-*+]\s+/.test(trimmed)) {
-        const items = [];
-        while (i < lines.length) {
-          const t = lines[i].trim();
-          const m = t.match(/^[-*+]\s+(.+)$/);
-          if (!m) break;
-          items.push(`<li>${formatInline(m[1])}</li>`);
-          i++;
-        }
-        htmlParts.push(`<ul>${items.join("")}</ul>`);
-        continue;
-      }
-
-      // Markdown Table
-      if (trimmed.startsWith("|") && trimmed.endsWith("|") && i + 1 < lines.length && /^\|[\s:|-]+\|$/.test(lines[i + 1].trim())) {
-        const headerCells = trimmed.slice(1, -1).split("|").map((c) => `<th>${formatInline(c.trim())}</th>`).join("");
-        i += 2;
-        const bodyRows = [];
-        while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
-          const cells = lines[i].trim().slice(1, -1).split("|").map((c) => `<td>${formatInline(c.trim())}</td>`).join("");
-          bodyRows.push(`<tr>${cells}</tr>`);
-          i++;
-        }
-        htmlParts.push(`<div class="md-table-wrap"><table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows.join("")}</tbody></table></div>`);
-        continue;
-      }
-
-      // Paragraph
-      const pLines = [];
-      while (i < lines.length) {
-        const t = lines[i].trim();
-        if (!t || /^@@CODEBLOCK_\d+@@$/.test(t) || /^#{1,4}\s+/.test(t) || t.startsWith("> ") || /^\d+\.\s+/.test(t) || /^[-*+]\s+/.test(t) || (t.startsWith("|") && t.endsWith("|"))) {
-          break;
-        }
-        pLines.push(formatInline(t));
-        i++;
-      }
-      if (pLines.length) {
-        htmlParts.push(`<p>${pLines.join("<br/>")}</p>`);
-      }
+      closeLists();
+      out.push(`<p>${inlineFormat(trimmed)}</p>`);
     }
-
-    return htmlParts.join("\n");
+    closeLists();
+    return out.join("\n");
   }
 
   function getActiveThread() {
-    let t = state.threads.find((x) => x.id === state.activeThreadId);
-    if (!t && state.threads.length > 0) {
-      t = state.threads[0];
-      state.activeThreadId = t.id;
+    let t = state.threads.find((x) => x.id === state.activeId);
+    if (!t) {
+      t = { id: "thr_" + Date.now(), title: "New Thread", messages: [], updatedAt: Date.now() };
+      state.threads.unshift(t);
+      state.activeId = t.id;
+      saveThreads();
     }
-    return t || null;
-  }
-
-  function createNewThread() {
-    const id = "thr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-    const t = { id, title: "New Chat", messages: [], createdAt: Date.now() };
-    state.threads.unshift(t);
-    state.activeThreadId = id;
-    saveThreads();
-    renderThreads();
-    renderMessages();
-    el.promptInput.focus();
     return t;
   }
 
   function saveThreads() {
-    // Strip huge transient blob URLs/dataUrls if needed, keep clean text
     saveJson(KEYS.THREADS, state.threads.slice(0, 30));
-    if (state.activeThreadId) localStorage.setItem(KEYS.ACTIVE_ID, state.activeThreadId);
+    if (state.activeId) localStorage.setItem(KEYS.ACTIVE_ID, state.activeId);
   }
 
   function renderThreads() {
     el.threadList.innerHTML = "";
-    state.threads.forEach((t) => {
-      const div = document.createElement("div");
-      div.className = "thread-item" + (t.id === state.activeThreadId ? " active" : "");
-      div.innerHTML = `<span class="thread-title">${escapeHtml(t.title || "New Chat")}</span><button class="thread-del" title="Delete thread">✕</button>`;
-      div.querySelector(".thread-title").addEventListener("click", () => {
-        state.activeThreadId = t.id;
-        saveThreads();
-        renderThreads();
-        renderMessages();
-      });
-      div.querySelector(".thread-del").addEventListener("click", (e) => {
+    for (const t of state.threads) {
+      const item = document.createElement("div");
+      item.className = "thread-item" + (t.id === state.activeId ? " active" : "");
+      const title = document.createElement("span");
+      title.className = "thread-title";
+      title.textContent = t.title || "New Thread";
+      const del = document.createElement("button");
+      del.className = "thread-del";
+      del.textContent = "✕";
+      del.onclick = (e) => {
         e.stopPropagation();
         state.threads = state.threads.filter((x) => x.id !== t.id);
-        if (state.activeThreadId === t.id) {
-          state.activeThreadId = state.threads[0] ? state.threads[0].id : null;
-        }
+        if (state.activeId === t.id) state.activeId = state.threads[0]?.id || null;
         saveThreads();
         renderThreads();
         renderMessages();
-      });
-      el.threadList.appendChild(div);
-    });
+      };
+      item.onclick = () => {
+        state.activeId = t.id;
+        saveThreads();
+        renderThreads();
+        renderMessages();
+      };
+      item.append(title, del);
+      el.threadList.appendChild(item);
+    }
   }
 
-  function renderVault() {
-    el.memoryCountBadge.textContent = String(state.memory.length);
-    el.rulesCountBadge.textContent = String(state.pinnedRules.length);
+  function renderArtifact(art) {
+    const card = document.createElement("div");
+    card.className = "artifact-card";
 
-    el.memoryList.innerHTML = "";
-    state.memory.forEach((m, idx) => {
-      const item = typeof m === "string" ? { text: m, source: "manual" } : m;
-      const row = document.createElement("div");
-      row.className = "vault-item";
-      row.innerHTML = `<div><span class="vault-tag ${item.source === "auto" ? "auto" : "manual"}">${item.source === "auto" ? "Auto-Learned" : "Manual"}</span><div>${escapeHtml(item.text)}</div></div><button class="thread-del" data-del-mem="${idx}">✕</button>`;
-      row.querySelector("button").addEventListener("click", () => {
-        state.memory.splice(idx, 1);
-        saveJson(KEYS.MEMORY, state.memory);
-        renderVault();
-      });
-      el.memoryList.appendChild(row);
-    });
-
-    el.rulesList.innerHTML = "";
-    state.pinnedRules.forEach((r, idx) => {
-      const row = document.createElement("div");
-      row.className = "vault-item";
-      row.innerHTML = `<div>${escapeHtml(r)}</div><button class="thread-del" data-del-rule="${idx}">✕</button>`;
-      row.querySelector("button").addEventListener("click", () => {
-        state.pinnedRules.splice(idx, 1);
-        saveJson(KEYS.RULES, state.pinnedRules);
-        renderVault();
-      });
-      el.rulesList.appendChild(row);
-    });
-  }
-
-  function renderArtifact(msg) {
-    const a = msg.artifact;
-    if (!a) return "";
-    if (a.type === "image") {
-      return `<div class="artifact-card">
-        <div class="artifact-header"><span>🎨 Generated Image (${escapeHtml(a.modelUsed || "FLUX")})</span></div>
-        <div class="artifact-body">
-          <img class="artifact-img" src="${a.imageUrl}" alt="Generated image" />
+    if (art.type === "image") {
+      card.innerHTML = `
+        <div class="artifact-head">
+          <span class="artifact-title">Generated Image (${escapeHtml(art.modelUsed || "FLUX")})</span>
           <div class="artifact-actions">
-            <a class="btn-sm" href="${a.imageUrl}" download="octopine-image.png">⬇ Download PNG</a>
-            <a class="btn-sm" href="${a.imageUrl}" target="_blank" rel="noopener">⤢ Fullscreen</a>
+            <button class="btn-artifact" data-dl-img>⬇ Download Image</button>
           </div>
         </div>
-      </div>`;
-    }
-    if (a.type === "video") {
-      return `<div class="artifact-card">
-        <div class="artifact-header"><span>🎬 Video Studio — ${escapeHtml(a.title || "Cinema")}</span></div>
-        <div class="artifact-body">
-          <video class="artifact-video" controls src="${a.videoUrl}"></video>
+        <img class="artifact-img" src="${art.dataUrl}" alt="${escapeHtml(art.prompt || "Generated Image")}" />
+      `;
+      card.querySelector("[data-dl-img]").onclick = async () => {
+        const res = await fetch(art.dataUrl);
+        window.OctopineStudio.downloadBlob(await res.blob(), `octopine_image_${Date.now()}.jpg`);
+      };
+    } else if (art.type === "music") {
+      const score = art.score || {};
+      card.innerHTML = `
+        <div class="artifact-head">
+          <span class="artifact-title">♫ ${escapeHtml(score.title || "Octopine Track")} — ${escapeHtml(score.bpm || 110)} BPM · ${escapeHtml(score.key || "")}</span>
           <div class="artifact-actions">
-            <a class="btn-sm" href="${a.videoUrl}" download="octopine-video.webm">⬇ Download .webm</a>
+            <button class="btn-artifact" data-dl-wav>⬇ Download .wav</button>
+            <button class="btn-artifact" data-dl-mid>⬇ Download .mid</button>
           </div>
         </div>
-      </div>`;
-    }
-    if (a.type === "music") {
-      return `<div class="artifact-card">
-        <div class="artifact-header"><span>🎵 ${escapeHtml(a.title || "Composed Track")} • ${escapeHtml(a.bpm || 112)} BPM (${escapeHtml(a.key || "D")} ${escapeHtml(a.scale || "minor")})</span></div>
-        <div class="artifact-body">
-          <audio controls src="${a.wavUrl}" style="width:100%;"></audio>
+        <canvas width="640" height="58" style="width:100%;height:58px;border-radius:8px;background:var(--bg-canvas);"></canvas>
+        <audio controls style="width:100%;"></audio>
+      `;
+      const audioEl = card.querySelector("audio");
+      const waveCanvas = card.querySelector("canvas");
+      if (art.wavUrl) {
+        audioEl.src = art.wavUrl;
+      }
+      if (art.wavBlob && waveCanvas) {
+        const wctx = waveCanvas.getContext("2d");
+        wctx.fillStyle = "#22d3ee";
+        for (let x = 0; x < 640; x += 5) {
+          const h = 10 + Math.abs(Math.sin(x * 0.08) * 34);
+          wctx.fillRect(x, (58 - h) / 2, 3, h);
+        }
+      }
+      card.querySelector("[data-dl-wav]").onclick = () => {
+        if (art.wavBlob) window.OctopineStudio.downloadBlob(art.wavBlob, `octopine_music_${Date.now()}.wav`);
+      };
+      card.querySelector("[data-dl-mid]").onclick = () => {
+        if (art.midiBlob) window.OctopineStudio.downloadBlob(art.midiBlob, `octopine_music_${Date.now()}.mid`);
+      };
+    } else if (art.type === "video") {
+      card.innerHTML = `
+        <div class="artifact-head">
+          <span class="artifact-title">▶ ${escapeHtml(art.title || "Octopine Video")}</span>
           <div class="artifact-actions">
-            <a class="btn-sm" href="${a.wavUrl}" download="octopine-music.wav">⬇ Download .wav</a>
-            <a class="btn-sm" href="${a.midiUrl}" download="octopine-music.mid">⬇ Download .mid</a>
+            <button class="btn-artifact" data-dl-vid>⬇ Download .webm</button>
+            <button class="btn-artifact" data-dl-frames>⬇ Download Storyboard Frames</button>
           </div>
         </div>
-      </div>`;
-    }
-    if (a.type === "cad") {
-      const svgMarkup = window.OctopineStudio ? window.OctopineStudio.renderCadSvg(a.geometry) : "";
-      return `<div class="artifact-card">
-        <div class="artifact-header"><span>📐 AutoCAD Blueprint — ${escapeHtml(a.title || "CAD")} (${escapeHtml(a.units || "mm")})</span></div>
-        <div class="artifact-body">
-          ${svgMarkup}
+        <video class="artifact-video" controls autoplay loop muted playsinline src="${art.videoUrl}"></video>
+      `;
+      card.querySelector("[data-dl-vid]").onclick = () => {
+        if (art.videoBlob) window.OctopineStudio.downloadBlob(art.videoBlob, `octopine_video_${Date.now()}.webm`);
+      };
+      card.querySelector("[data-dl-frames]").onclick = async () => {
+        for (let i = 0; i < (art.frames || []).length; i++) {
+          const res = await fetch(art.frames[i].dataUrl);
+          window.OctopineStudio.downloadBlob(await res.blob(), `scene_${i + 1}.jpg`);
+        }
+      };
+    } else if (art.type === "cad") {
+      card.innerHTML = `
+        <div class="artifact-head">
+          <span class="artifact-title">⌘ ${escapeHtml(art.title || "AutoCAD Blueprint")} (${art.entityCount || 0} entities)</span>
           <div class="artifact-actions">
-            <button class="btn-sm" data-download-dxf="1">⬇ Download .dxf</button>
-            <button class="btn-sm" data-download-svg="1">⬇ Download .svg</button>
+            <button class="btn-artifact" data-dl-dxf>⬇ Download AutoCAD .dxf</button>
+            <button class="btn-artifact" data-dl-scr title="Runs in AutoCAD via SCRIPT command to build and save a genuine binary .dwg">⬇ Download .dwg Auto-Script (.scr)</button>
+            <button class="btn-artifact" data-dl-svg>⬇ Download .svg</button>
           </div>
         </div>
-      </div>`;
-    }
-    if (a.type === "pdf") {
-      return `<div class="artifact-card">
-        <div class="artifact-header"><span>📄 Headed PDF Ready</span></div>
-        <div class="artifact-body">
+        <div class="cad-svg-wrap">${art.svg || ""}</div>
+        <div class="cad-note">Strict AutoCAD R12 (AC1009) DXF opens directly in AutoCAD, LibreCAD &amp; AutoCAD Web. Note: binary .dwg is proprietary to Autodesk, so run the <strong>.scr</strong> script inside AutoCAD to auto-draw &amp; save a native <code>.dwg</code>.</div>
+      `;
+      card.querySelector("[data-dl-dxf]").onclick = () => {
+        window.OctopineStudio.downloadBlob(new Blob([art.dxf], { type: "application/dxf" }), `octopine_cad_${Date.now()}.dxf`);
+      };
+      card.querySelector("[data-dl-scr]").onclick = () => {
+        window.OctopineStudio.downloadBlob(new Blob([art.scr], { type: "text/plain" }), `octopine_dwg_builder_${Date.now()}.scr`);
+      };
+      card.querySelector("[data-dl-svg]").onclick = () => {
+        window.OctopineStudio.downloadBlob(new Blob([art.svg], { type: "image/svg+xml" }), `octopine_cad_${Date.now()}.svg`);
+      };
+    } else if (art.type === "file") {
+      card.innerHTML = `
+        <div class="artifact-head">
+          <span class="artifact-title">✎ ${escapeHtml(art.filename || "Edited File")}</span>
           <div class="artifact-actions">
-            <button class="btn-sm" data-download-pdf="1">⬇ Download Headed .pdf</button>
+            <button class="btn-artifact" data-dl-file>⬇ Download ${escapeHtml(art.filename)}</button>
           </div>
         </div>
-      </div>`;
+        <div class="cad-note">${escapeHtml(art.summary || "File ready for download.")}</div>
+      `;
+      card.querySelector("[data-dl-file]").onclick = () => {
+        if (art.blob) window.OctopineStudio.downloadBlob(art.blob, art.filename);
+      };
     }
-    return "";
+    return card;
   }
 
   function renderMessages() {
     const thread = getActiveThread();
-    const msgs = thread ? thread.messages : [];
-    el.heroSection.classList.toggle("hidden", msgs.length > 0);
-    el.messageFeed.innerHTML = "";
+    el.messagesEl.innerHTML = "";
+    if (!thread.messages || thread.messages.length === 0) {
+      el.heroEmpty.classList.remove("hidden");
+      return;
+    }
+    el.heroEmpty.classList.add("hidden");
 
-    msgs.forEach((msg, idx) => {
+    for (const m of thread.messages) {
       const row = document.createElement("div");
-      row.className = `msg-row ${msg.role}`;
+      row.className = `msg-row ${m.role}`;
+      const bubble = document.createElement("div");
+      bubble.className = "msg-bubble";
 
-      if (msg.role === "user") {
-        row.innerHTML = `<div class="msg-bubble-user">${escapeHtml(msg.content)}</div>`;
-      } else {
-        const metaLeft = `${escapeHtml(msg.modelUsed || "Workers AI")} • ${escapeHtml(msg.thinkingLevel || state.thinkingLevel)}`;
-        const metaRight = msg.latencyMs ? `${(msg.latencyMs / 1000).toFixed(2)}s` : "";
-        const reasoningHtml = msg.reasoning
-          ? `<details class="accordion-box"><summary>🧠 Thinking / Reasoning Process</summary><div class="accordion-content">${escapeHtml(msg.reasoning)}</div></details>`
-          : "";
-        const traceHtml = Array.isArray(msg.trace) && msg.trace.length
-          ? `<details class="accordion-box"><summary>🛡️ Verification Trace • ${msg.trace.length} checks passed</summary><div class="accordion-content">${escapeHtml(msg.trace.join("\n"))}</div></details>`
-          : "";
-        const sourcesHtml = Array.isArray(msg.sources) && msg.sources.length
-          ? `<div class="sources-row">${msg.sources.map((s) => `<a class="source-chip" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">🔗 ${escapeHtml(s.title)}</a>`).join("")}</div>`
-          : "";
-        const learnedHtml = Array.isArray(msg.learnedFacts) && msg.learnedFacts.length
-          ? `<div class="learned-toast">${msg.learnedFacts.map((f) => `<span class="learned-badge">✨ Learned: ${escapeHtml(f)} <button class="learned-undo" data-undo-fact="${escapeHtml(f)}">Undo</button></span>`).join("")}</div>`
-          : "";
-
-        row.innerHTML = `<div class="msg-card-assistant">
-          <div class="msg-meta-top"><span>${metaLeft}</span><span>${metaRight}</span></div>
-          ${reasoningHtml}
-          ${traceHtml}
-          <div class="md-body">${renderMarkdown(msg.content)}</div>
-          ${renderArtifact(msg)}
-          ${sourcesHtml}
-          ${learnedHtml}
-          <div class="msg-actions">
-            <button class="action-chip" data-act="listen">🔊 Listen</button>
-            <button class="action-chip" data-act="copy">📋 Copy</button>
-            <button class="action-chip" data-act="regen">↻ Regenerate</button>
-            <div class="dropdown-wrap">
-              <button class="action-chip" data-act="export-toggle">Export As ▾</button>
-              <div class="dropdown-menu hidden" data-export-menu="1">
-                <button data-fmt="pdf">Headed PDF (.pdf)</button>
-                <button data-fmt="docx">Word (.docx)</button>
-                <button data-fmt="xlsx">Excel (.xlsx)</button>
-                <button data-fmt="csv">CSV (.csv)</button>
-                <button data-fmt="dxf">AutoCAD (.dxf)</button>
-                <button data-fmt="md">Markdown (.md)</button>
-                <button data-fmt="html">HTML (.html)</button>
-                <button data-fmt="json">JSON (.json)</button>
-                <button data-fmt="txt">Plain Text (.txt)</button>
-                <button data-fmt="mp3">Voice Audio (.mp3)</button>
-              </div>
+      if (m.steps && m.steps.length > 0) {
+        const det = document.createElement("details");
+        det.className = "agent-timeline";
+        det.open = true;
+        det.innerHTML = `<summary>✦ Autonomous Agent Timeline (${m.steps.length} step${m.steps.length > 1 ? "s" : ""})</summary>`;
+        for (const st of m.steps) {
+          const stepDiv = document.createElement("div");
+          stepDiv.className = "agent-step";
+          stepDiv.innerHTML = `
+            <div class="agent-step-head">
+              <span>Step ${st.iteration}</span>
+              <span class="tool-badge">${escapeHtml(st.tool)}</span>
+              <span>${st.status === "ok" ? "✓" : "⚠"}</span>
             </div>
-          </div>
-        </div>`;
-
-        // Bind code copy buttons
-        row.querySelectorAll("[data-copy-code]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const codeEl = btn.closest(".code-block-wrap").querySelector("code");
-            navigator.clipboard.writeText(codeEl.textContent || "");
-            btn.textContent = "Copied!";
-            setTimeout(() => (btn.textContent = "Copy"), 1400);
-          });
-        });
-
-        // Bind learned fact undo
-        row.querySelectorAll("[data-undo-fact]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const fact = btn.getAttribute("data-undo-fact");
-            state.memory = state.memory.filter((m) => (typeof m === "string" ? m : m.text) !== fact);
-            saveJson(KEYS.MEMORY, state.memory);
-            renderVault();
-            btn.closest(".learned-badge").remove();
-          });
-        });
-
-        // Bind artifact buttons
-        const dxfBtn = row.querySelector("[data-download-dxf]");
-        if (dxfBtn && msg.artifact) {
-          dxfBtn.addEventListener("click", () => window.OctopineStudio.exportContent("dxf", { dxfContent: msg.artifact.dxfContent }));
+            <div><em>${escapeHtml(st.thought)}</em></div>
+            <div style="margin-top:4px;color:var(--text-secondary);">${escapeHtml(st.observation)}</div>
+          `;
+          det.appendChild(stepDiv);
         }
-        const svgBtn = row.querySelector("[data-download-svg]");
-        if (svgBtn && msg.artifact) {
-          svgBtn.addEventListener("click", () => {
-            const svg = window.OctopineStudio.renderCadSvg(msg.artifact.geometry);
-            window.OctopineStudio.downloadBlob(new Blob([svg], { type: "image/svg+xml" }), `octopine-cad-${Date.now()}.svg`);
-          });
-        }
-        const pdfBtn = row.querySelector("[data-download-pdf]");
-        if (pdfBtn) {
-          pdfBtn.addEventListener("click", () => window.OctopineStudio.exportContent("pdf", { title: "Octopine Document", text: msg.content, model: msg.modelUsed, thinkingLevel: msg.thinkingLevel }));
-        }
-
-        // Bind message action buttons
-        row.querySelector('[data-act="listen"]').addEventListener("click", () => {
-          window.OctopineStudio.speakText(msg.content, state.voice);
-        });
-        row.querySelector('[data-act="copy"]').addEventListener("click", (e) => {
-          navigator.clipboard.writeText(msg.content || "");
-          e.target.textContent = "✓ Copied";
-          setTimeout(() => (e.target.textContent = "📋 Copy"), 1400);
-        });
-        row.querySelector('[data-act="regen"]').addEventListener("click", () => {
-          const prevUser = [...msgs.slice(0, idx)].reverse().find((m) => m.role === "user");
-          if (prevUser) sendPrompt(prevUser.content);
-        });
-
-        const expToggle = row.querySelector('[data-act="export-toggle"]');
-        const expMenu = row.querySelector('[data-export-menu]');
-        expToggle.addEventListener("click", (e) => {
-          e.stopPropagation();
-          expMenu.classList.toggle("hidden");
-        });
-        expMenu.querySelectorAll("[data-fmt]").forEach((b) => {
-          b.addEventListener("click", () => {
-            expMenu.classList.add("hidden");
-            window.OctopineStudio.exportContent(b.getAttribute("data-fmt"), {
-              title: thread.title || "Octopine Response",
-              text: msg.content,
-              model: msg.modelUsed,
-              thinkingLevel: msg.thinkingLevel,
-              dxfContent: msg.artifact && msg.artifact.dxfContent ? msg.artifact.dxfContent : "",
-              speaker: state.voice
-            });
-          });
-        });
+        bubble.appendChild(det);
       }
-      el.messageFeed.appendChild(row);
-    });
 
-    el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
+      const contentDiv = document.createElement("div");
+      contentDiv.className = "md-body";
+      contentDiv.innerHTML = m.role === "assistant" ? renderMarkdown(m.content) : `<p>${escapeHtml(m.content)}</p>`;
+      bubble.appendChild(contentDiv);
+
+      if (Array.isArray(m.artifacts)) {
+        for (const art of m.artifacts) {
+          bubble.appendChild(renderArtifact(art));
+        }
+      }
+
+      if (m.role === "assistant" && m.content) {
+        const actions = document.createElement("div");
+        actions.className = "msg-actions";
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "msg-action-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(m.content);
+          toast("Copied to clipboard");
+        };
+        const speakBtn = document.createElement("button");
+        speakBtn.className = "msg-action-btn";
+        speakBtn.textContent = "🔊 Speak";
+        speakBtn.onclick = () => speakText(m.content);
+        actions.append(copyBtn, speakBtn);
+        bubble.appendChild(actions);
+      }
+
+      row.appendChild(bubble);
+      if (m.meta) {
+        const meta = document.createElement("div");
+        meta.className = "msg-meta";
+        meta.textContent = m.meta;
+        row.appendChild(meta);
+      }
+      el.messagesEl.appendChild(row);
+    }
+    el.chatCanvas.scrollTop = el.chatCanvas.scrollHeight;
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    el.modeStrip.querySelectorAll(".mode-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    el.agentToggleBtn.classList.toggle("active", mode === "agent");
+    const placeholders = {
+      chat: "Ask Octopine anything, or attach any file...",
+      agent: "Give the Autonomous Agent a multi-step research, math, or creation goal...",
+      image: "Describe the image to generate with FLUX-1-Schnell...",
+      video: "Describe the 3-scene cinematic video to create...",
+      music: "Describe the music track (genre, mood, BPM, key)...",
+      cad: "Describe the 2D engineering CAD blueprint in millimeters...",
+      fileedit: "Attach a PDF, XLSX, DOCX, Image, or Code file and describe the edit...",
+      headedpdf: "Describe the formatted Headed PDF document to generate..."
+    };
+    el.promptInput.placeholder = placeholders[mode] || placeholders.chat;
+  }
+
+  function maybeAutoResetMode(usedMode) {
+    const oneOffModes = ["image", "video", "music", "cad", "fileedit", "headedpdf"];
+    if (!state.modeLocked && oneOffModes.includes(usedMode)) {
+      setMode("chat");
+    }
+  }
+
+  async function speakText(text) {
+    try {
+      const clean = String(text || "").replace(/[#*`>_]/g, " ").slice(0, 1500);
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, speaker: state.voice })
+      });
+      if (!res.ok) throw new Error("TTS failed");
+      const url = URL.createObjectURL(await res.blob());
+      if (state.liveTtsAudio) state.liveTtsAudio.pause();
+      const audio = new Audio(url);
+      state.liveTtsAudio = audio;
+      await audio.play();
+    } catch (e) {
+      toast("Voice playback error: " + e.message);
+    }
   }
 
   function renderAttachments() {
-    if (!state.attachments.length) {
+    el.attachmentTray.innerHTML = "";
+    if (state.attachments.length === 0) {
       el.attachmentTray.classList.add("hidden");
-      el.attachmentTray.innerHTML = "";
       return;
     }
     el.attachmentTray.classList.remove("hidden");
-    el.attachmentTray.innerHTML = "";
-    state.attachments.forEach((a, idx) => {
+    state.attachments.forEach((att, idx) => {
       const chip = document.createElement("div");
-      chip.className = "attach-chip";
-      chip.innerHTML = `<span>📎 ${escapeHtml(a.name)} (${escapeHtml(a.type)})</span><button title="Remove">✕</button>`;
-      chip.querySelector("button").addEventListener("click", () => {
+      chip.className = "att-chip";
+      if (att.imageDataUrl) {
+        const img = document.createElement("img");
+        img.src = att.imageDataUrl;
+        chip.appendChild(img);
+      }
+      const lbl = document.createElement("span");
+      lbl.textContent = att.name + (att.pageCount ? ` (${att.pageCount}p)` : "");
+      const rm = document.createElement("button");
+      rm.className = "att-remove";
+      rm.textContent = "✕";
+      rm.onclick = () => {
         state.attachments.splice(idx, 1);
         renderAttachments();
-      });
+      };
+      chip.append(lbl, rm);
       el.attachmentTray.appendChild(chip);
     });
   }
 
-  function setStudioMode(mode) {
-    state.studioMode = mode;
-    document.querySelectorAll(".mode-tab").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  async function handleFiles(fileList) {
+    for (const file of Array.from(fileList || [])) {
+      try {
+        toast(`Reading ${file.name}...`);
+        const parsed = await window.OctopineStudio.readAnyFile(file);
+        state.attachments.push(parsed);
+      } catch (err) {
+        toast(`Failed to read ${file.name}: ${err.message}`);
+      }
+    }
+    renderAttachments();
   }
 
-  function detectNaturalStudioMode(text) {
-    if (state.studioMode !== "chat") return state.studioMode;
-    const t = text.toLowerCase();
-    if (/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|photo|illustration|art)\b/.test(t)) return "image";
-    if (/^(create|design|draw|generate)\s+(an?\s+)?(autocad|cad|dxf|blueprint)\b/.test(t)) return "cad";
-    if (/^(compose|generate|create|make)\s+(an?\s+)?(music|song|track|beat|melody)\b/.test(t)) return "music";
-    if (/^(create|generate|make|direct)\s+(an?\s+)?(video|movie|animation|clip)\b/.test(t)) return "video";
-    return "chat";
-  }
+  async function handleSend() {
+    if (state.isBusy) return;
+    const text = el.promptInput.value.trim();
+    if (!text && state.attachments.length === 0) return;
 
-  async function sendPrompt(overrideText = null) {
-    const raw = (overrideText !== null ? overrideText : el.promptInput.value).trim();
-    if (!raw && !state.attachments.length) return;
-    if (state.isGenerating) return;
-
-    let thread = getActiveThread();
-    if (!thread) thread = createNewThread();
-    if (thread.messages.length === 0) {
-      thread.title = raw.slice(0, 42) || "Attachment Chat";
+    const currentMode = state.mode;
+    const thread = getActiveThread();
+    if (thread.messages.length === 0 && text) {
+      thread.title = text.slice(0, 40);
     }
 
-    const mode = detectNaturalStudioMode(raw);
-    const attached = [...state.attachments];
-    if (overrideText === null) {
-      el.promptInput.value = "";
-      el.promptInput.style.height = "auto";
-    }
+    const userMsg = { role: "user", content: text || `[Attached ${state.attachments.map((a) => a.name).join(", ")}]` };
+    thread.messages.push(userMsg);
+    const attachedSnapshot = [...state.attachments];
     state.attachments = [];
     renderAttachments();
-
-    thread.messages.push({ role: "user", content: raw || `[Attached ${attached.length} file(s)]` });
-    saveThreads();
+    el.promptInput.value = "";
+    el.promptInput.style.height = "auto";
     renderThreads();
     renderMessages();
 
-    state.isGenerating = true;
-    el.statusText.textContent = `Running (${mode})...`;
+    state.isBusy = true;
+    el.sendBtn.disabled = true;
+
+    const placeholderMsg = { role: "assistant", content: "Thinking...", artifacts: [] };
+    thread.messages.push(placeholderMsg);
+    renderMessages();
 
     try {
-      if (mode === "image") {
+      if (currentMode === "image") {
+        placeholderMsg.content = "Generating image with FLUX-1-Schnell...";
+        renderMessages();
         const res = await fetch("/api/image", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: raw, steps: 4 })
+          body: JSON.stringify({ prompt: text, steps: 4 })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Image failed");
-        thread.messages.push({
-          role: "assistant",
-          content: `Generated image for: **${raw}**`,
-          modelUsed: data.modelUsed,
-          thinkingLevel: "studio",
-          latencyMs: data.latencyMs,
-          artifact: { type: "image", imageUrl: data.imageUrl, modelUsed: data.modelUsed }
-        });
-      } else if (mode === "cad") {
-        const res = await fetch("/api/cad", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: raw, units: "mm" })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "CAD failed");
-        thread.messages.push({
-          role: "assistant",
-          content: `**${data.title}**\n\n${data.summary}`,
-          modelUsed: "AutoCAD DXF Engine",
-          thinkingLevel: "studio",
-          artifact: { type: "cad", title: data.title, units: data.units, geometry: data.geometry, dxfContent: data.dxfContent }
-        });
-      } else if (mode === "music") {
+        if (!res.ok || !data.dataUrl) throw new Error(data.error || "Image generation failed");
+        placeholderMsg.content = `Generated image for: **${text}**`;
+        placeholderMsg.artifacts = [{ type: "image", dataUrl: data.dataUrl, prompt: text, modelUsed: data.modelUsed }];
+      } else if (currentMode === "music") {
+        placeholderMsg.content = "Composing multi-track score & synthesizing stereo WAV...";
+        renderMessages();
         const res = await fetch("/api/music", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: raw, durationSec: 18 })
+          body: JSON.stringify({ prompt: text })
         });
-        const score = await res.json();
-        const audio = await window.OctopineStudio.synthesizeMusic(score);
-        thread.messages.push({
-          role: "assistant",
-          content: `Composed **${score.title}** (${score.genre || "Instrumental"}, ${score.bpm} BPM, ${score.key} ${score.scale}).`,
-          modelUsed: "WebAudio + MIDI Studio",
-          thinkingLevel: "studio",
-          artifact: { type: "music", ...score, ...audio }
-        });
-      } else if (mode === "video") {
-        const planRes = await fetch("/api/video-plan", {
+        const data = await res.json();
+        if (!res.ok || !data.score) throw new Error(data.error || "Music generation failed");
+        const synth = await window.OctopineStudio.synthesizeMusic(data.score);
+        const wavUrl = URL.createObjectURL(synth.wavBlob);
+        placeholderMsg.content = `Composed **${data.score.title}** (${data.score.bpm} BPM, ${data.score.key}).`;
+        placeholderMsg.artifacts = [{ type: "music", score: data.score, wavBlob: synth.wavBlob, midiBlob: synth.midiBlob, wavUrl }];
+      } else if (currentMode === "video") {
+        placeholderMsg.content = "Planning 3-scene cinematic storyboard...";
+        renderMessages();
+        const res = await fetch("/api/video-plan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: raw, scenes: 3 })
+          body: JSON.stringify({ prompt: text })
         });
-        const plan = await planRes.json();
-        const vid = await window.OctopineStudio.createVideoFromPlan(plan, (step) => {
-          el.statusText.textContent = step;
+        const data = await res.json();
+        if (!res.ok || !data.plan) throw new Error(data.error || "Video planning failed");
+        const rendered = await window.OctopineStudio.renderVideoFromPlan(data.plan, (idx, tot, label) => {
+          placeholderMsg.content = `Video Studio: **${label}**`;
+          renderMessages();
         });
-        thread.messages.push({
-          role: "assistant",
-          content: `Directed & rendered **${vid.title}** (${plan.scenes.length} FLUX scenes in 1280×720 WebM).`,
-          modelUsed: "FLUX + Canvas MediaRecorder",
-          thinkingLevel: "studio",
-          artifact: { type: "video", title: vid.title, videoUrl: vid.videoUrl }
+        const videoUrl = URL.createObjectURL(rendered.videoBlob);
+        placeholderMsg.content = `Rendered HD WebM video: **${data.plan.title}**`;
+        placeholderMsg.artifacts = [{ type: "video", title: data.plan.title, videoUrl, videoBlob: rendered.videoBlob, frames: rendered.frames }];
+      } else if (currentMode === "cad") {
+        placeholderMsg.content = "Compiling strict AutoCAD R12 (AC1009) DXF + .scr script...";
+        renderMessages();
+        const res = await fetch("/api/cad", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: text })
         });
+        const data = await res.json();
+        if (!res.ok || !data.dxf) throw new Error(data.error || "CAD generation failed");
+        placeholderMsg.content = data.summary || "AutoCAD R12 Blueprint ready.";
+        placeholderMsg.artifacts = [{ type: "cad", ...data }];
+      } else if (currentMode === "headedpdf") {
+        const blob = window.OctopineStudio.buildHeadedPdfBlob(text.slice(0, 50), text);
+        placeholderMsg.content = "Headed PDF generated.";
+        placeholderMsg.artifacts = [{ type: "file", filename: `octopine_report_${Date.now()}.pdf`, blob, summary: "Formatted A4 Headed PDF ready." }];
+      } else if (currentMode === "fileedit") {
+        const pdfAtts = attachedSnapshot.filter((a) => a.type === "pdf" && a.arrayBuffer);
+        const imgAtts = attachedSnapshot.filter((a) => a.type === "image" && a.imageDataUrl);
+        if (pdfAtts.length > 0) {
+          placeholderMsg.content = "Applying PDF edits with pdf-lib...";
+          renderMessages();
+          const res = await fetch("/api/file-edit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ instruction: text, fileName: pdfAtts[0].name, fileType: "pdf", content: pdfAtts[0].textContent })
+          });
+          const data = await res.json();
+          const blob = await window.OctopineStudio.editPdfWithSpec(pdfAtts.map((p) => p.arrayBuffer), data.pdfSpec || {});
+          placeholderMsg.content = data.summary || "PDF edited successfully.";
+          placeholderMsg.artifacts = [{ type: "file", filename: `edited_${pdfAtts[0].name}`, blob, summary: data.summary }];
+        } else if (imgAtts.length > 0 && /pdf/i.test(text)) {
+          const blob = await window.OctopineStudio.imagesToPdf(imgAtts.map((i) => i.imageDataUrl));
+          placeholderMsg.content = `Converted ${imgAtts.length} image(s) into a multi-page PDF.`;
+          placeholderMsg.artifacts = [{ type: "file", filename: `images_${Date.now()}.pdf`, blob, summary: "Images converted to PDF." }];
+        } else if (attachedSnapshot.length > 0) {
+          const target = attachedSnapshot[0];
+          const res = await fetch("/api/file-edit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ instruction: text, fileName: target.name, fileType: target.type, content: target.textContent })
+          });
+          const data = await res.json();
+          const edited = data.editedContent || target.textContent;
+          let blob = new Blob([edited], { type: "text/plain;charset=utf-8" });
+          if (target.type === "docx") blob = await window.OctopineStudio.buildDocxBlob(target.name, edited);
+          placeholderMsg.content = data.summary || "File edited.";
+          placeholderMsg.artifacts = [{ type: "file", filename: `edited_${target.name}`, blob, summary: data.summary }];
+        } else {
+          throw new Error("Please attach a PDF, DOCX, XLSX, CSV, Image, or Code file to edit.");
+        }
+      } else if (currentMode === "agent") {
+        placeholderMsg.content = "Running Autonomous ReAct Agent...";
+        renderMessages();
+        const res = await fetch("/api/agent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: text, thinkingLevel: state.thinkingLevel, memory: state.memory })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Agent failed");
+        placeholderMsg.content = data.reply || "Done.";
+        placeholderMsg.steps = data.steps || [];
+        placeholderMsg.artifacts = data.artifacts || [];
+        placeholderMsg.meta = `Agent · ${(data.steps || []).length} steps · ${data.latencyMs || 0}ms`;
+        if (Array.isArray(data.learnedFacts) && data.learnedFacts.length) {
+          state.memory.push(...data.learnedFacts);
+          saveVault();
+        }
       } else {
-        // Chat or Headed PDF
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: thread.messages.map((m) => ({ role: m.role, content: m.content })),
-            memory: state.memory.map((m) => (typeof m === "string" ? m : m.text)),
-            pinnedRules: state.pinnedRules,
+            messages: thread.messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
+            prompt: text,
             thinkingLevel: state.thinkingLevel,
-            voiceMode: false,
-            attachments: attached,
-            options: state.options
+            webSearch: state.webSearch,
+            mathMode: state.mathMode,
+            autoLearn: state.autoLearn,
+            memory: state.memory,
+            rules: state.rules,
+            attachments: attachedSnapshot.map((a) => ({ name: a.name, type: a.type, textContent: a.textContent, imageDataUrl: a.imageDataUrl }))
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Chat failed");
-
+        if (!res.ok) throw new Error(data.error || "Chat request failed");
+        placeholderMsg.content = data.reply || "";
+        placeholderMsg.meta = `${data.modelUsed || "Workers AI"} · ${data.latencyMs || 0}ms${data.webSearched ? " · Web" : ""}`;
         if (Array.isArray(data.learnedFacts) && data.learnedFacts.length) {
-          data.learnedFacts.forEach((f) => {
-            const exists = state.memory.some((m) => (typeof m === "string" ? m : m.text).toLowerCase() === f.toLowerCase());
-            if (!exists) state.memory.push({ text: f, source: "auto" });
-          });
-          saveJson(KEYS.MEMORY, state.memory);
-          renderVault();
-        }
-
-        const msgObj = {
-          role: "assistant",
-          content: data.reply,
-          reasoning: data.reasoning,
-          modelUsed: data.modelUsed,
-          thinkingLevel: data.thinkingLevel,
-          latencyMs: data.latencyMs,
-          trace: data.trace,
-          sources: data.sources,
-          learnedFacts: data.learnedFacts
-        };
-        if (mode === "pdf") {
-          msgObj.artifact = { type: "pdf" };
-        }
-        thread.messages.push(msgObj);
-
-        if (state.autoSpeak) {
-          window.OctopineStudio.speakText(data.reply, state.voice);
+          state.memory.push(...data.learnedFacts);
+          saveVault();
         }
       }
     } catch (err) {
-      thread.messages.push({
-        role: "assistant",
-        content: `Error: ${err.message || "Request failed."}`,
-        modelUsed: "System",
-        thinkingLevel: state.thinkingLevel
-      });
+      placeholderMsg.content = `**Error:** ${err.message || "Request failed."}`;
     } finally {
-      state.isGenerating = false;
-      el.statusText.textContent = "Workers AI Ready";
+      state.isBusy = false;
+      el.sendBtn.disabled = false;
       saveThreads();
       renderMessages();
+      maybeAutoResetMode(currentMode);
     }
   }
 
-  // Event Listeners
-  el.newChatBtn.addEventListener("click", createNewThread);
-  el.sidebarCollapseBtn.addEventListener("click", () => el.sidebar.classList.toggle("collapsed"));
-  el.sidebarOpenBtn.addEventListener("click", () => el.sidebar.classList.remove("collapsed"));
+  // Whisper Mic Dictation
+  let micRecorder = null;
+  let micChunks = [];
+  el.micBtn.onclick = async () => {
+    if (micRecorder && micRecorder.state === "recording") {
+      micRecorder.stop();
+      el.micBtn.classList.remove("recording");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micChunks = [];
+      micRecorder = new MediaRecorder(stream);
+      micRecorder.ondataavailable = (e) => { if (e.data.size > 0) micChunks.push(e.data); };
+      micRecorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(micChunks, { type: micRecorder.mimeType || "audio/webm" });
+        toast("Transcribing with Whisper v3 Turbo...");
+        const b64 = await window.OctopineStudio.audioBlobToWavBase64(blob);
+        const res = await fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audioBase64: b64 })
+        });
+        const data = await res.json();
+        if (data.text) {
+          el.promptInput.value = (el.promptInput.value ? el.promptInput.value + " " : "") + data.text;
+          el.promptInput.focus();
+        } else {
+          toast("No speech detected.");
+        }
+      };
+      micRecorder.start();
+      el.micBtn.classList.add("recording");
+      toast("Recording... Click mic again to transcribe");
+    } catch (e) {
+      toast("Mic permission denied: " + e.message);
+    }
+  };
 
-  document.querySelectorAll(".think-pill").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.level === state.thinkingLevel);
-    btn.addEventListener("click", () => {
-      state.thinkingLevel = btn.dataset.level;
+  // Octopine Live (Voice + Camera + Screen Share)
+  function captureLiveFrameDataUrl() {
+    const v = el.liveVideoPreview;
+    if (!state.liveStream || !v || v.readyState < 2) return null;
+    const w = Math.min(960, v.videoWidth || 640);
+    const h = Math.round(w * ((v.videoHeight || 360) / (v.videoWidth || 640)));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c.getContext("2d").drawImage(v, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.8);
+  }
+
+  function appendLiveLog(who, text) {
+    const div = document.createElement("div");
+    div.innerHTML = `<strong>${escapeHtml(who)}:</strong> ${escapeHtml(text)}`;
+    el.liveTranscriptLog.appendChild(div);
+    el.liveTranscriptLog.scrollTop = el.liveTranscriptLog.scrollHeight;
+  }
+
+  async function sendLiveTurn(spokenText) {
+    const frame = captureLiveFrameDataUrl();
+    appendLiveLog("You", spokenText + (frame ? " [with live frame]" : ""));
+    el.liveStatusText.textContent = "Octopine is thinking...";
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: spokenText,
+        messages: [{ role: "user", content: spokenText }],
+        voiceMode: true,
+        thinkingLevel: "balanced",
+        imageDataUrl: frame
+      })
+    });
+    const data = await res.json();
+    const reply = data.reply || "I heard you.";
+    appendLiveLog("Octopine", reply);
+    el.liveStatusText.textContent = "Speaking...";
+    await speakText(reply);
+    el.liveStatusText.textContent = state.liveVadOn ? "Auto-VAD listening..." : "Ready";
+  }
+
+  async function startLiveVideo(kind) {
+    if (state.liveStream) {
+      state.liveStream.getTracks().forEach((t) => t.stop());
+      state.liveStream = null;
+    }
+    try {
+      const stream = kind === "camera"
+        ? await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+        : await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      state.liveStream = stream;
+      el.liveVideoPreview.srcObject = stream;
+      el.liveVideoPreview.classList.remove("hidden");
+      el.liveVideoPlaceholder.classList.add("hidden");
+      el.liveAskViewBtn.classList.remove("hidden");
+    } catch (e) {
+      toast("Video error: " + e.message);
+    }
+  }
+
+  let liveRec = null;
+  let liveChunks = [];
+  async function toggleLiveTalk() {
+    if (liveRec && liveRec.state === "recording") {
+      liveRec.stop();
+      el.livePttBtn.classList.remove("active");
+      el.livePttBtn.textContent = "🎙 Hold to Talk (or Click)";
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      state.liveAudioStream = stream;
+      liveChunks = [];
+      liveRec = new MediaRecorder(stream);
+      liveRec.ondataavailable = (e) => { if (e.data.size > 0) liveChunks.push(e.data); };
+      liveRec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(liveChunks, { type: liveRec.mimeType || "audio/webm" });
+        el.liveStatusText.textContent = "Transcribing...";
+        const b64 = await window.OctopineStudio.audioBlobToWavBase64(blob);
+        const tr = await fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audioBase64: b64 })
+        }).then((r) => r.json());
+        if (tr.text) await sendLiveTurn(tr.text);
+        else el.liveStatusText.textContent = "Ready";
+      };
+      liveRec.start();
+      el.livePttBtn.classList.add("active");
+      el.livePttBtn.textContent = "⏹ Stop & Send";
+      el.liveStatusText.textContent = "Listening...";
+    } catch (e) {
+      toast("Mic error: " + e.message);
+    }
+  }
+
+  function openLiveModal() { el.liveModal.classList.remove("hidden"); }
+  function closeLiveModal() {
+    el.liveModal.classList.add("hidden");
+    if (state.liveStream) { state.liveStream.getTracks().forEach((t) => t.stop()); state.liveStream = null; }
+    if (state.liveTtsAudio) state.liveTtsAudio.pause();
+  }
+
+  // Memory & Rules
+  function saveVault() {
+    saveJson(KEYS.MEMORY, state.memory);
+    saveJson(KEYS.RULES, state.rules);
+    el.memoryCount.textContent = String(state.memory.length);
+    el.rulesCount.textContent = String(state.rules.length);
+    renderVaultLists();
+  }
+
+  function renderVaultLists() {
+    el.memoryList.innerHTML = "";
+    state.memory.forEach((m, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>${escapeHtml(m)}</span><button class="att-remove">✕</button>`;
+      li.querySelector("button").onclick = () => { state.memory.splice(i, 1); saveVault(); };
+      el.memoryList.appendChild(li);
+    });
+    el.rulesList.innerHTML = "";
+    state.rules.forEach((r, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>${escapeHtml(r)}</span><button class="att-remove">✕</button>`;
+      li.querySelector("button").onclick = () => { state.rules.splice(i, 1); saveVault(); };
+      el.rulesList.appendChild(li);
+    });
+  }
+
+  // Command Palette
+  const commands = [
+    { label: "New Chat", action: () => { state.activeId = null; getActiveThread(); renderThreads(); renderMessages(); } },
+    { label: "Open Octopine Live (Voice + Video)", action: openLiveModal },
+    { label: "Switch Mode: Autonomous Agent", action: () => setMode("agent") },
+    { label: "Switch Mode: Generate Image (FLUX)", action: () => setMode("image") },
+    { label: "Switch Mode: AutoCAD Blueprint", action: () => setMode("cad") },
+    { label: "Switch Mode: File / PDF Editor", action: () => setMode("fileedit") },
+    { label: "Switch Mode: Compose Music", action: () => setMode("music") },
+    { label: "Switch Mode: Create Video", action: () => setMode("video") },
+    { label: "Toggle Dark / Light Theme", action: () => applyTheme(state.theme === "dark" ? "light" : "dark") }
+  ];
+
+  function openCmdPalette() {
+    el.cmdPalette.classList.remove("hidden");
+    el.cmdSearchInput.value = "";
+    renderCmdResults("");
+    el.cmdSearchInput.focus();
+  }
+
+  function renderCmdResults(q) {
+    el.cmdResults.innerHTML = "";
+    commands
+      .filter((c) => c.label.toLowerCase().includes(q.toLowerCase()))
+      .forEach((c) => {
+        const btn = document.createElement("button");
+        btn.className = "cmd-item";
+        btn.textContent = c.label;
+        btn.onclick = () => {
+          el.cmdPalette.classList.add("hidden");
+          c.action();
+        };
+        el.cmdResults.appendChild(btn);
+      });
+  }
+
+  // Event Bindings
+  el.sidebarToggleBtn.onclick = () => el.sidebar.classList.toggle("collapsed");
+  el.newChatBtn.onclick = () => { state.activeId = null; getActiveThread(); renderThreads(); renderMessages(); };
+  el.themeToggleBtn.onclick = () => applyTheme(state.theme === "dark" ? "light" : "dark");
+  el.voiceSelect.onchange = (e) => { state.voice = e.target.value; el.liveVoiceSelect.value = state.voice; localStorage.setItem(KEYS.VOICE, state.voice); };
+  el.liveVoiceSelect.onchange = (e) => { state.voice = e.target.value; el.voiceSelect.value = state.voice; localStorage.setItem(KEYS.VOICE, state.voice); };
+
+  el.thinkingControl.querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.level === state.thinkingLevel);
+    b.onclick = () => {
+      state.thinkingLevel = b.dataset.level;
       localStorage.setItem(KEYS.THINKING, state.thinkingLevel);
-      document.querySelectorAll(".think-pill").forEach((b) => b.classList.toggle("active", b === btn));
-    });
+      el.thinkingControl.querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+    };
   });
 
-  document.querySelectorAll(".mode-tab").forEach((btn) => {
-    btn.addEventListener("click", () => setStudioMode(btn.dataset.mode));
+  el.agentToggleBtn.onclick = () => setMode(state.mode === "agent" ? "chat" : "agent");
+  el.modeStrip.querySelectorAll(".mode-pill").forEach((b) => {
+    b.onclick = () => setMode(b.dataset.mode);
+  });
+  el.modeLockBtn.onclick = () => {
+    state.modeLocked = !state.modeLocked;
+    el.modeLockBtn.classList.toggle("locked", state.modeLocked);
+    el.modeLockBtn.textContent = state.modeLocked ? "🔒 Locked" : "🔓 Auto-Reset";
+  };
+
+  document.querySelectorAll(".quick-card").forEach((card) => {
+    card.onclick = () => {
+      const m = card.dataset.quickMode;
+      const p = card.dataset.quickPrompt;
+      if (m) setMode(m);
+      if (p) { el.promptInput.value = p; }
+      el.promptInput.focus();
+    };
   });
 
-  document.querySelectorAll(".starter-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      const kind = card.dataset.starter;
-      const prompt = card.querySelector(".starter-prompt").textContent.trim();
-      if (["image", "cad", "music", "video"].includes(kind)) setStudioMode(kind);
-      else setStudioMode("chat");
-      sendPrompt(prompt);
-    });
-  });
+  el.webToggle.onclick = () => { state.webSearch = !state.webSearch; el.webToggle.classList.toggle("active", state.webSearch); };
+  el.mathToggle.onclick = () => { state.mathMode = !state.mathMode; el.mathToggle.classList.toggle("active", state.mathMode); };
+  el.learnToggle.onclick = () => { state.autoLearn = !state.autoLearn; el.learnToggle.classList.toggle("active", state.autoLearn); };
 
-  el.sendBtn.addEventListener("click", () => sendPrompt());
+  el.attachBtn.onclick = () => el.fileInput.click();
+  el.fileInput.onchange = (e) => { handleFiles(e.target.files); el.fileInput.value = ""; };
+
   el.promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      sendPrompt();
+      handleSend();
     }
   });
   el.promptInput.addEventListener("input", () => {
     el.promptInput.style.height = "auto";
-    el.promptInput.style.height = Math.min(el.promptInput.scrollHeight, 160) + "px";
+    el.promptInput.style.height = Math.min(180, el.promptInput.scrollHeight) + "px";
   });
+  el.sendBtn.onclick = handleSend;
 
-  // Theme
-  function applyTheme(t) {
-    state.theme = t;
-    document.documentElement.setAttribute("data-theme", t);
-    localStorage.setItem(KEYS.THEME, t);
-    el.themeLabel.textContent = t === "dark" ? "Obsidian Dark" : "Warm Light";
-    el.themeIcon.textContent = t === "dark" ? "🌙" : "☀️";
-  }
-  applyTheme(state.theme);
-  el.themeToggleBtn.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
-
-  // Voice settings
-  el.voiceSelect.value = state.voice;
-  el.liveVoiceSelect.value = state.voice;
-  el.autoSpeakToggle.checked = state.autoSpeak;
-  el.voiceSelect.addEventListener("change", () => {
-    state.voice = el.voiceSelect.value;
-    el.liveVoiceSelect.value = state.voice;
-    localStorage.setItem(KEYS.VOICE, state.voice);
-  });
-  el.liveVoiceSelect.addEventListener("change", () => {
-    state.voice = el.liveVoiceSelect.value;
-    el.voiceSelect.value = state.voice;
-    localStorage.setItem(KEYS.VOICE, state.voice);
-  });
-  el.autoSpeakToggle.addEventListener("change", () => {
-    state.autoSpeak = el.autoSpeakToggle.checked;
-    localStorage.setItem(KEYS.AUTOSPEAK, String(state.autoSpeak));
-  });
-
-  // Toggles
-  el.toggleWebBtn.addEventListener("click", () => {
-    state.options.liveWeb = !state.options.liveWeb;
-    el.toggleWebBtn.classList.toggle("active", state.options.liveWeb);
-  });
-  el.toggleMathBtn.addEventListener("click", () => {
-    state.options.mathGuard = !state.options.mathGuard;
-    el.toggleMathBtn.classList.toggle("active", state.options.mathGuard);
-  });
-  el.toggleLearnBtn.addEventListener("click", () => {
-    state.options.autoLearn = !state.options.autoLearn;
-    el.toggleLearnBtn.classList.toggle("active", state.options.autoLearn);
-  });
-
-  // File Attachments & Drag/Drop
-  async function handleFiles(fileList) {
-    for (const file of Array.from(fileList)) {
-      const parsed = await window.OctopineStudio.readAnyFile(file);
-      state.attachments.push(parsed);
-    }
-    renderAttachments();
-  }
-  el.attachBtn.addEventListener("click", () => el.fileInput.click());
-  el.fileInput.addEventListener("change", () => {
-    if (el.fileInput.files.length) handleFiles(el.fileInput.files);
-    el.fileInput.value = "";
-  });
   window.addEventListener("dragover", (e) => { e.preventDefault(); el.dropOverlay.classList.remove("hidden"); });
-  window.addEventListener("dragleave", (e) => { if (e.target === el.dropOverlay) el.dropOverlay.classList.add("hidden"); });
+  el.dropOverlay.addEventListener("dragleave", (e) => { if (e.target === el.dropOverlay) el.dropOverlay.classList.add("hidden"); });
   window.addEventListener("drop", (e) => {
     e.preventDefault();
     el.dropOverlay.classList.add("hidden");
-    if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
   });
 
-  // Drawer
-  function openDrawer(tab = "memory") {
-    el.rightDrawer.classList.remove("hidden");
-    const isMem = tab === "memory";
-    el.tabMemoryBtn.classList.toggle("active", isMem);
-    el.tabRulesBtn.classList.toggle("active", !isMem);
-    el.drawerMemoryPane.classList.toggle("hidden", !isMem);
-    el.drawerRulesPane.classList.toggle("hidden", isMem);
-  }
-  el.openMemoryBtn.addEventListener("click", () => openDrawer("memory"));
-  el.openRulesBtn.addEventListener("click", () => openDrawer("rules"));
-  el.headerDrawerBtn.addEventListener("click", () => openDrawer("memory"));
-  el.closeDrawerBtn.addEventListener("click", () => el.rightDrawer.classList.add("hidden"));
-  el.tabMemoryBtn.addEventListener("click", () => openDrawer("memory"));
-  el.tabRulesBtn.addEventListener("click", () => openDrawer("rules"));
-
-  el.addMemoryBtn.addEventListener("click", () => {
-    const val = el.newMemoryInput.value.trim();
-    if (!val) return;
-    state.memory.push({ text: val, source: "manual" });
-    el.newMemoryInput.value = "";
-    saveJson(KEYS.MEMORY, state.memory);
-    renderVault();
-  });
-  el.clearMemoryBtn.addEventListener("click", () => {
-    state.memory = [];
-    saveJson(KEYS.MEMORY, state.memory);
-    renderVault();
-  });
-  el.addRuleBtn.addEventListener("click", () => {
-    const val = el.newRuleInput.value.trim();
-    if (!val) return;
-    state.pinnedRules.push(val);
-    el.newRuleInput.value = "";
-    saveJson(KEYS.RULES, state.pinnedRules);
-    renderVault();
-  });
-  el.clearRulesBtn.addEventListener("click", () => {
-    state.pinnedRules = [];
-    saveJson(KEYS.RULES, state.pinnedRules);
-    renderVault();
-  });
-
-  // Header Export Chat
-  el.exportChatBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    el.exportChatMenu.classList.toggle("hidden");
-  });
-  el.exportChatMenu.querySelectorAll("[data-export-chat]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+  el.exportChatBtn.onclick = () => el.exportChatMenu.classList.toggle("hidden");
+  document.addEventListener("click", (e) => {
+    if (!el.exportChatBtn.contains(e.target) && !el.exportChatMenu.contains(e.target)) {
       el.exportChatMenu.classList.add("hidden");
-      const thread = getActiveThread();
-      if (!thread || !thread.messages.length) return;
-      const fullText = thread.messages.map((m) => `### ${m.role.toUpperCase()}\n${m.content}`).join("\n\n");
-      window.OctopineStudio.exportContent(btn.dataset.exportChat, {
-        title: thread.title || "Octopine Chat",
-        text: fullText,
-        model: "Octopine v2 Omni",
-        thinkingLevel: state.thinkingLevel
-      });
-    });
+    }
+  });
+  el.exportChatMenu.querySelectorAll("button").forEach((b) => {
+    b.onclick = async () => {
+      el.exportChatMenu.classList.add("hidden");
+      const t = getActiveThread();
+      const txt = t.messages.map((m) => `${m.role.toUpperCase()}:\n${m.content}`).join("\n\n");
+      await window.OctopineStudio.exportContent(b.dataset.export, t.title || "Octopine_Chat", txt, { thread: t, speaker: state.voice });
+    };
   });
 
-  document.addEventListener("click", () => {
-    el.exportChatMenu.classList.add("hidden");
-    document.querySelectorAll("[data-export-menu]").forEach((m) => m.classList.add("hidden"));
+  [el.memoryBtn, el.sidebarMemoryBtn, el.sidebarRulesBtn].forEach((b) => {
+    b.onclick = () => el.memoryModal.classList.remove("hidden");
   });
+  el.memoryCloseBtn.onclick = () => el.memoryModal.classList.add("hidden");
+  el.addMemoryBtn.onclick = () => {
+    const v = el.newMemoryInput.value.trim();
+    if (v) { state.memory.push(v); el.newMemoryInput.value = ""; saveVault(); }
+  };
+  el.addRuleBtn.onclick = () => {
+    const v = el.newRuleInput.value.trim();
+    if (v) { state.rules.push(v); el.newRuleInput.value = ""; saveVault(); }
+  };
 
-  // Keyboard shortcut Cmd/Ctrl + K
-  document.addEventListener("keydown", (e) => {
+  [el.liveOrbBtn, el.liveLaunchBtn, el.headerLiveBtn].forEach((b) => { b.onclick = openLiveModal; });
+  el.liveCloseBtn.onclick = closeLiveModal;
+  el.liveCamBtn.onclick = () => startLiveVideo("camera");
+  el.liveScreenBtn.onclick = () => startLiveVideo("screen");
+  el.liveAskViewBtn.onclick = () => sendLiveTurn("Describe and analyze what you currently see in my view.");
+  el.livePttBtn.onclick = toggleLiveTalk;
+  el.liveVadBtn.onclick = () => {
+    state.liveVadOn = !state.liveVadOn;
+    el.liveVadBtn.classList.toggle("active", state.liveVadOn);
+    el.liveVadBtn.textContent = state.liveVadOn ? "⚡ Auto-VAD: On" : "⚡ Auto-VAD: Off";
+  };
+  el.liveInterruptBtn.onclick = () => {
+    if (state.liveTtsAudio) state.liveTtsAudio.pause();
+    el.liveStatusText.textContent = "Interrupted — Ready";
+  };
+
+  el.cmdPaletteBtn.onclick = openCmdPalette;
+  el.cmdSearchInput.oninput = (e) => renderCmdResults(e.target.value);
+  el.cmdPalette.onclick = (e) => { if (e.target === el.cmdPalette) el.cmdPalette.classList.add("hidden"); };
+  window.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      createNewThread();
+      openCmdPalette();
     }
-  });
-
-  // Mic dictation in composer
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  el.micInputBtn.addEventListener("click", () => {
-    if (!SpeechRec) {
-      alert("Speech recognition is not supported in this browser.");
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = "en-US";
-    rec.onresult = (ev) => {
-      el.promptInput.value = (el.promptInput.value + " " + ev.results[0][0].transcript).trim();
-    };
-    rec.start();
-  });
-
-  // Octopine Live Voice Modal
-  let liveActive = false;
-  let liveRec = null;
-
-  function setOrbState(mode, label) {
-    el.liveOrb.className = `live-orb state-${mode}`;
-    el.liveStateLabel.textContent = label;
-  }
-
-  function addLiveCaption(who, text) {
-    const div = document.createElement("div");
-    div.className = "live-caption";
-    div.innerHTML = `<strong>${escapeHtml(who)}:</strong> ${escapeHtml(text)}`;
-    el.liveTranscript.appendChild(div);
-    el.liveTranscript.scrollTop = el.liveTranscript.scrollHeight;
-  }
-
-  async function handleLiveUtterance(text) {
-    if (!text || !liveActive) return;
-    addLiveCaption("You", text);
-    setOrbState("thinking", "Thinking...");
-
-    let thread = getActiveThread();
-    if (!thread) thread = createNewThread();
-    if (thread.messages.length === 0) thread.title = text.slice(0, 42);
-    thread.messages.push({ role: "user", content: text });
-
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: thread.messages.map((m) => ({ role: m.role, content: m.content })),
-          memory: state.memory.map((m) => (typeof m === "string" ? m : m.text)),
-          pinnedRules: state.pinnedRules,
-          thinkingLevel: "balanced",
-          voiceMode: true,
-          options: state.options
-        })
-      });
-      const data = await res.json();
-      const reply = data.reply || "I heard you.";
-      thread.messages.push({ role: "assistant", content: reply, modelUsed: data.modelUsed, thinkingLevel: "live" });
-      saveThreads();
-      addLiveCaption("Octopine", reply);
-      setOrbState("speaking", "Speaking...");
-      await window.OctopineStudio.speakText(reply, state.voice);
-    } catch (e) {
-      addLiveCaption("System", "Connection error: " + e.message);
-    }
-
-    if (liveActive) {
-      setOrbState("listening", "Listening...");
-      if (el.liveHandsFreeToggle.checked && liveRec) {
-        try { liveRec.start(); } catch (_) {}
-      }
-    }
-  }
-
-  function openLiveModal() {
-    liveActive = true;
-    el.liveModal.classList.remove("hidden");
-    setOrbState("listening", SpeechRec ? "Listening..." : "Mic unavailable in this browser");
-    if (SpeechRec) {
-      liveRec = new SpeechRec();
-      liveRec.lang = "en-US";
-      liveRec.interimResults = false;
-      liveRec.onresult = (ev) => {
-        const transcript = ev.results[0][0].transcript.trim();
-        handleLiveUtterance(transcript);
-      };
-      liveRec.onerror = () => setOrbState("idle", "Tap Mute/Listen to speak");
-      try { liveRec.start(); } catch (_) {}
-    }
-  }
-
-  function closeLiveModal() {
-    liveActive = false;
-    window.OctopineStudio.stopSpeaking();
-    if (liveRec) {
-      try { liveRec.stop(); } catch (_) {}
-      liveRec = null;
-    }
-    el.liveModal.classList.add("hidden");
-    renderThreads();
-    renderMessages();
-  }
-
-  [el.sidebarLiveBtn, el.headerLiveBtn, el.composerLiveBtn].forEach((b) => b.addEventListener("click", openLiveModal));
-  el.liveEndBtn.addEventListener("click", closeLiveModal);
-  el.liveInterruptBtn.addEventListener("click", () => {
-    window.OctopineStudio.stopSpeaking();
-    setOrbState("listening", "Listening...");
-  });
-  el.liveMicBtn.addEventListener("click", () => {
-    if (!liveRec) return;
-    try { liveRec.start(); setOrbState("listening", "Listening..."); } catch (_) {}
   });
 
   // Init
+  applyTheme(state.theme);
+  el.voiceSelect.value = state.voice;
+  el.liveVoiceSelect.value = state.voice;
+  saveVault();
   renderThreads();
-  renderVault();
   renderMessages();
 });

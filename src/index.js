@@ -335,7 +335,7 @@ async function fetchWebpage(url) {
 }
 
 function extractThinkAndClean(rawText) {
-  const text = String(rawText || "");
+  const text = (rawText && typeof rawText === "object") ? JSON.stringify(rawText) : String(rawText || "");
   const thinkMatches = [];
   const cleaned = text.replace(/<think>([\s\S]*?)<\/think>/gi, (_, inner) => {
     if (inner && inner.trim()) thinkMatches.push(inner.trim());
@@ -481,6 +481,7 @@ async function runTranscribe(env, audioBase64) {
 }
 
 function extractJsonObject(raw) {
+  if (raw && typeof raw === "object") return raw;
   const str = String(raw || "").trim();
   const fenced = str.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : str;
@@ -773,7 +774,6 @@ function compileAutoCADScript(spec) {
 function compileBlueprintSVG(spec) {
   const pad = Math.max(20, Math.max(spec.bounds.maxX - spec.bounds.minX, spec.bounds.maxY - spec.bounds.minY) * 0.14);
   const vx = spec.bounds.minX - pad;
-  const vy = spec.bounds.minY - pad;
   const vw = Math.max(40, spec.bounds.maxX - spec.bounds.minX + pad * 2);
   const vh = Math.max(40, spec.bounds.maxY - spec.bounds.minY + pad * 2);
 
@@ -869,7 +869,7 @@ async function handleChat(request, env) {
   const imageDataUrl = body.imageDataUrl || attachments.find((a) => a.imageDataUrl)?.imageDataUrl || null;
 
   if (imageDataUrl) {
-    let attachmentContext = attachments
+    const attachmentContext = attachments
       .filter((a) => a.textContent)
       .map((a) => `[File: ${a.name}]\n${String(a.textContent).slice(0, 3000)}`)
       .join("\n\n");
@@ -990,7 +990,7 @@ async function handleChat(request, env) {
     out = await runTextAI(env, MODEL_BALANCED, llmMessages, 2048, 0.45);
   }
 
-  let learnedFacts = [];
+  const learnedFacts = [];
   if (autoLearn && !conversational && userText.length > 18 && /\b(i am|i'm|my |i prefer|i work|i live|i use|remember that)\b/i.test(userText)) {
     try {
       const memRes = await runTextAI(env, MODEL_INSTANT, [
@@ -1030,11 +1030,11 @@ async function handleAgent(request, env) {
   const sources = [];
   const learnedFacts = [];
 
-  const sysPrompt = `You are Octopine Autonomous Agent. You solve tasks step-by-step using tools.
+  const sysPrompt = `You are Octopine Autonomous Agent. You solve tasks step-by-step using tools BEFORE giving your final answer.
 Available tools:
-1. "web_search": { "query": "search terms" }
-2. "fetch_webpage": { "url": "https://..." }
-3. "calculate_math": { "expression": "math expression" }
+1. "calculate_math": { "expression": "math expression" } — ALWAYS use this for any arithmetic or math.
+2. "web_search": { "query": "search terms" } — ALWAYS use this to verify facts or research topics.
+3. "fetch_webpage": { "url": "https://..." }
 4. "generate_image": { "prompt": "detailed image prompt" }
 5. "generate_cad": { "prompt": "CAD engineering description" }
 6. "generate_music": { "prompt": "music description" }
@@ -1047,7 +1047,7 @@ At each step, respond with ONLY valid JSON:
   "input": { ... },
   "answer": "only when action is final, full markdown answer for the user"
 }
-Use tools when needed, then output "action": "final" with a complete, verified answer.`;
+Call tools first, then output "action": "final" with a complete, verified answer.`;
 
   const history = [
     { role: "system", content: sysPrompt + (memory.length ? `\nUser Memory:\n${memory.slice(0, 10).join("\n")}` : "") },
@@ -1070,7 +1070,8 @@ Use tools when needed, then output "action": "final" with a complete, verified a
     }
 
     if (!stepObj || stepObj.action === "final") {
-      finalReply = stepObj?.answer || stepObj?.thought || "";
+      const ans = stepObj?.answer ?? stepObj?.thought ?? "";
+      finalReply = typeof ans === "object" ? JSON.stringify(ans) : String(ans);
       break;
     }
 
@@ -1131,9 +1132,9 @@ Use tools when needed, then output "action": "final" with a complete, verified a
   if (!finalReply) {
     const synth = await runTextAI(env, MODEL_BALANCED, [
       ...history,
-      { role: "user", content: "Provide the final clear, well-structured Markdown answer based on all tool observations above." }
+      { role: "user", content: "Provide the final clear, well-structured Markdown answer (plain Markdown text, NOT JSON) based on all tool observations above." }
     ], 1536, 0.35);
-    finalReply = synth.text;
+    finalReply = typeof synth.text === "object" ? JSON.stringify(synth.text) : String(synth.text || "");
   }
 
   return jsonResponse({
@@ -1278,7 +1279,7 @@ export default {
 
     try {
       if (path === "/api/health") {
-        return jsonResponse({ ok: true, version: "3.0.0-apex" });
+        return jsonResponse({ ok: true, version: "3.0.1-apex" });
       }
       if (path === "/api/chat" && request.method === "POST") {
         return await handleChat(request, env);

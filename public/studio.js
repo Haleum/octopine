@@ -9,7 +9,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   function escapeXml(str) {
@@ -21,647 +21,688 @@
       .replace(/'/g, "&apos;");
   }
 
-  // 1. ALL-FORMAT INPUT READER
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || "");
+        resolve(res.includes(",") ? res.split(",")[1] : res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function resizeImageFileToJpeg(file, maxDim = 1024, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = (e) => {
+        URL.revokeObjectURL(url);
+        reject(e);
+      };
+      img.src = url;
+    });
+  }
+
+  function encodeWav16kMono(float32Samples, sampleRate) {
+    const targetRate = 16000;
+    let samples = float32Samples;
+    if (sampleRate !== targetRate) {
+      const ratio = sampleRate / targetRate;
+      const newLen = Math.max(1, Math.floor(float32Samples.length / ratio));
+      samples = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        samples[i] = float32Samples[Math.min(float32Samples.length - 1, Math.floor(i * ratio))];
+      }
+    }
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  async function audioBlobToWavBase64(blob) {
+    try {
+      const arr = await blob.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const decoded = await ctx.decodeAudioData(arr);
+      const ch0 = decoded.getChannelData(0);
+      const mono = new Float32Array(ch0.length);
+      if (decoded.numberOfChannels > 1) {
+        const ch1 = decoded.getChannelData(1);
+        for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
+      } else {
+        mono.set(ch0);
+      }
+      await ctx.close();
+      const wavBlob = encodeWav16kMono(mono, decoded.sampleRate);
+      return await blobToBase64(wavBlob);
+    } catch {
+      return await blobToBase64(blob);
+    }
+  }
+
+  function extractVideoKeyframe(file) {
+    return new Promise((resolve) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      const url = URL.createObjectURL(file);
+      video.onloadeddata = () => {
+        video.currentTime = Math.min(1.0, (video.duration || 1) * 0.25);
+      };
+      video.onseeked = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const w = Math.min(960, video.videoWidth || 640);
+          const h = Math.round(w * ((video.videoHeight || 360) / (video.videoWidth || 640)));
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          URL.revokeObjectURL(url);
+          resolve(dataUrl);
+        } catch {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        }
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      video.src = url;
+    });
+  }
+
   async function readAnyFile(file) {
     const name = file.name || "file";
-    const ext = name.split(".").pop().toLowerCase();
-    const mime = file.type || "";
+    const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "txt";
 
-    if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "gif"].includes(ext)) {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = reject;
-        r.readAsDataURL(file);
-      });
-      return { kind: "image", name, type: mime || `image/${ext}`, dataUrl };
+    if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext) || file.type.startsWith("image/")) {
+      const imageDataUrl = await resizeImageFileToJpeg(file, 1024, 0.82);
+      return { name, ext, type: "image", imageDataUrl, textContent: `[Image: ${name}]`, size: file.size };
     }
 
-    if (mime.startsWith("audio/") || ["mp3", "wav", "m4a", "ogg", "webm"].includes(ext)) {
-      try {
-        const fd = new FormData();
-        fd.append("audio", file, name);
-        const res = await fetch("/api/transcribe", { method: "POST", body: fd });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.text) {
-            return { kind: "audio", name, type: "audio-transcript", textContent: `[Audio Transcript of ${name}]:\n${data.text}` };
-          }
+    if (ext === "pdf") {
+      const arrayBuffer = await file.arrayBuffer();
+      let textContent = "";
+      let pageCount = 0;
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+        const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
+        pageCount = pdf.numPages;
+        const parts = [];
+        for (let p = 1; p <= Math.min(pdf.numPages, 30); p++) {
+          const page = await pdf.getPage(p);
+          const tc = await page.getTextContent();
+          parts.push(`[Page ${p}]\n` + tc.items.map((it) => it.str).join(" "));
         }
-      } catch (_) {}
-      return { kind: "audio", name, type: mime || "audio", textContent: `[Attached audio file: ${name}, ${Math.round(file.size / 1024)} KB]` };
-    }
-
-    if (ext === "pdf" && window.pdfjsLib) {
-      try {
-        if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-        }
-        const buf = await file.arrayBuffer();
-        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-        const pages = [];
-        for (let i = 1; i <= Math.min(pdf.numPages, 25); i++) {
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
-          pages.push(`--- Page ${i} ---\n` + content.items.map((it) => it.str).join(" "));
-        }
-        return { kind: "document", name, type: "pdf", textContent: pages.join("\n\n") };
-      } catch (e) {
-        return { kind: "document", name, type: "pdf", textContent: `[PDF attached: ${name}, text extraction fallback: ${e.message}]` };
+        textContent = parts.join("\n\n");
       }
+      return { name, ext, type: "pdf", arrayBuffer, pageCount, textContent: textContent || `[PDF: ${name}]`, size: file.size };
     }
 
     if (ext === "docx" && window.mammoth) {
-      try {
-        const buf = await file.arrayBuffer();
-        const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
-        return { kind: "document", name, type: "docx", textContent: res.value || "" };
-      } catch (e) {
-        return { kind: "document", name, type: "docx", textContent: `[DOCX attached: ${name}, ${e.message}]` };
-      }
+      const arrayBuffer = await file.arrayBuffer();
+      const res = await window.mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) });
+      return { name, ext, type: "docx", arrayBuffer, textContent: res.value || "", size: file.size };
     }
 
-    if (["xlsx", "xls"].includes(ext) && window.XLSX) {
-      try {
-        const buf = await file.arrayBuffer();
-        const wb = window.XLSX.read(buf, { type: "array" });
-        const out = wb.SheetNames.map((sn) => `### Sheet: ${sn}\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn])).join("\n\n");
-        return { kind: "spreadsheet", name, type: ext, textContent: out };
-      } catch (e) {
-        return { kind: "spreadsheet", name, type: ext, textContent: `[Spreadsheet attached: ${name}]` };
+    if (["xlsx", "xls", "csv"].includes(ext) && window.XLSX) {
+      const arrayBuffer = await file.arrayBuffer();
+      const wb = window.XLSX.read(arrayBuffer.slice(0), { type: "array" });
+      const sheets = wb.SheetNames.map((sn) => `### Sheet: ${sn}\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn]));
+      return { name, ext, type: "spreadsheet", arrayBuffer, textContent: sheets.join("\n\n"), size: file.size };
+    }
+
+    if (["mp3", "wav", "m4a", "ogg", "webm", "mp4"].includes(ext) || file.type.startsWith("audio/") || file.type.startsWith("video/")) {
+      let imageDataUrl = null;
+      if (ext === "mp4" || ext === "webm" || file.type.startsWith("video/")) {
+        imageDataUrl = await extractVideoKeyframe(file);
       }
+      let transcript = "";
+      try {
+        const b64 = await audioBlobToWavBase64(file);
+        const res = await fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audioBase64: b64 })
+        });
+        const data = await res.json();
+        transcript = data.text || "";
+      } catch {}
+      return {
+        name, ext,
+        type: imageDataUrl ? "video" : "audio",
+        imageDataUrl,
+        textContent: transcript ? `[Audio/Video Transcript of ${name}]:\n${transcript}` : `[Media file: ${name}]`,
+        size: file.size
+      };
     }
 
     if (ext === "zip" && window.JSZip) {
-      try {
-        const buf = await file.arrayBuffer();
-        const zip = await window.JSZip.loadAsync(buf);
-        const entries = [];
-        let count = 0;
-        for (const [path, entry] of Object.entries(zip.files)) {
-          if (entry.dir) continue;
-          if (count < 15 && /\.(txt|md|json|js|ts|py|csv|html|css|dxf)$/i.test(path)) {
-            const content = await entry.async("string");
-            entries.push(`--- ${path} ---\n${content.slice(0, 2000)}`);
-          } else {
-            entries.push(`- ${path}`);
-          }
-          count++;
-        }
-        return { kind: "archive", name, type: "zip", textContent: entries.join("\n") };
-      } catch (_) {}
-    }
-
-    if (mime.startsWith("video/") || ["mp4", "mov", "avi"].includes(ext)) {
-      return { kind: "video", name, type: mime || "video", textContent: `[Attached video: ${name}, size: ${Math.round(file.size / 1024)} KB]` };
-    }
-
-    // Default text / code / csv / dxf / md / json
-    const text = await file.text();
-    return { kind: "text", name, type: ext || "text", textContent: text };
-  }
-
-  // 2. ALL-FORMAT OUTPUT EXPORTER
-  function parseMarkdownTable(text) {
-    const lines = String(text || "").split("\n");
-    const rows = [];
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
-        if (/^\|[\s:-]+\|$/.test(trimmed.replace(/\|/g, "|"))) {
-          const cells = trimmed.slice(1, -1).split("|").map((c) => c.trim());
-          if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
-        }
-        const cells = trimmed.slice(1, -1).split("|").map((c) => c.trim());
-        rows.push(cells);
+      const arrayBuffer = await file.arrayBuffer();
+      const zip = await window.JSZip.loadAsync(arrayBuffer);
+      const entries = [];
+      for (const [path, obj] of Object.entries(zip.files)) {
+        if (!obj.dir) entries.push(path);
       }
+      return {
+        name, ext, type: "zip", arrayBuffer,
+        textContent: `[ZIP Archive: ${name} (${entries.length} files)]\n` + entries.slice(0, 80).join("\n"),
+        size: file.size
+      };
     }
-    if (rows.length >= 2) return rows;
-    return String(text || "")
-      .split("\n")
-      .filter((l) => l.trim())
-      .map((l, i) => [i + 1, l.trim()]);
+
+    const textContent = await file.text();
+    return { name, ext, type: "text", textContent, size: file.size };
   }
 
-  function exportHeadedPDF({ title, text, model, thinkingLevel }) {
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-      alert("PDF library is still loading. Please try again in a moment.");
-      return;
-    }
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ unit: "pt", format: "a4" });
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    const margin = 44;
-
-    // Executive Dark Header Banner
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, pageW, 74, "F");
-    doc.setTextColor(34, 211, 238);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.text("OCTOPINE AI  •  VERIFIED DOCUMENT", margin, 26);
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(16);
-    doc.text(String(title || "Octopine Report").slice(0, 62), margin, 48);
-    doc.setTextColor(148, 163, 184);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text(`UTC: ${new Date().toISOString()}   |   Model: ${model || "Workers AI"}   |   Thinking: ${thinkingLevel || "balanced"}`, margin, 64);
-
-    // Body
-    doc.setTextColor(24, 26, 32);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
-    const cleanText = String(text || "").replace(/\*\*/g, "").replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/gi, "").replace(/```/g, ""));
-    const lines = doc.splitTextToSize(cleanText, pageW - margin * 2);
-    let y = 102;
-    const lineH = 16;
-
-    for (const line of lines) {
-      if (y > pageH - 54) {
-        doc.addPage();
-        y = 50;
-      }
-      doc.text(line, margin, y);
-      y += lineH;
-    }
-
-    // Footers
-    const totalPages = doc.internal.getNumberOfPages();
-    for (let p = 1; p <= totalPages; p++) {
-      doc.setPage(p);
-      doc.setFontSize(9);
-      doc.setTextColor(120, 128, 145);
-      doc.text(`Page ${p} of ${totalPages}`, pageW - margin - 55, pageH - 24);
-    }
-
-    doc.save(`octopine-${Date.now()}.pdf`);
-  }
-
-  async function exportDOCX({ title, text }) {
-    if (!window.JSZip) {
-      downloadBlob(new Blob([text], { type: "text/plain" }), `octopine-${Date.now()}.txt`);
-      return;
-    }
-    const zip = new window.JSZip();
-    zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`);
-    zip.folder("_rels").file(".rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`);
-    const paragraphs = [title || "Octopine AI Document", ...String(text || "").split("\n")]
-      .map((line) => `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`)
-      .join("");
-    zip.folder("word").file("document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>${paragraphs}</w:body>
-</w:document>`);
-    const blob = await zip.generateAsync({ type: "blob" });
-    downloadBlob(blob, `octopine-${Date.now()}.docx`);
-  }
-
-  function exportXLSX({ text }) {
-    const rows = parseMarkdownTable(text);
-    if (window.XLSX) {
-      const ws = window.XLSX.utils.aoa_to_sheet(rows);
-      const wb = window.XLSX.utils.book_new();
-      window.XLSX.utils.book_append_sheet(wb, ws, "Octopine");
-      window.XLSX.writeFile(wb, `octopine-${Date.now()}.xlsx`);
-    } else {
-      exportCSV({ text });
-    }
-  }
-
-  function exportCSV({ text }) {
-    const rows = parseMarkdownTable(text);
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `octopine-${Date.now()}.csv`);
-  }
-
-  function exportDXF({ text, dxfContent }) {
-    if (dxfContent) {
-      downloadBlob(new Blob([dxfContent], { type: "application/dxf" }), `octopine-cad-${Date.now()}.dxf`);
-      return;
-    }
-    const lines = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
-    const textLines = String(text || "").split("\n").slice(0, 40);
-    textLines.forEach((l, idx) => {
-      lines.push("0", "TEXT", "8", "0", "10", "10", "20", String(280 - idx * 7), "30", "0", "40", "4", "1", l.slice(0, 80));
-    });
-    lines.push("0", "ENDSEC", "0", "EOF");
-    downloadBlob(new Blob([lines.join("\n")], { type: "application/dxf" }), `octopine-${Date.now()}.dxf`);
-  }
-
-  async function exportContent(format, payload) {
-    const { title = "Octopine Document", text = "", model = "", thinkingLevel = "", dxfContent = "", speaker = "asteria" } = payload;
-    if (format === "pdf") return exportHeadedPDF({ title, text, model, thinkingLevel });
-    if (format === "docx") return exportDOCX({ title, text });
-    if (format === "xlsx") return exportXLSX({ text });
-    if (format === "csv") return exportCSV({ text });
-    if (format === "dxf") return exportDXF({ text, dxfContent });
-    if (format === "md") return downloadBlob(new Blob([text], { type: "text/markdown;charset=utf-8" }), `octopine-${Date.now()}.md`);
-    if (format === "txt") return downloadBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), `octopine-${Date.now()}.txt`);
-    if (format === "json") return downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), `octopine-${Date.now()}.json`);
-    if (format === "html") {
-      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>body{font-family:system-ui,sans-serif;max-width:800px;margin:40px auto;line-height:1.6;padding:0 20px;}</style></head><body><h1>${escapeXml(title)}</h1><pre style="white-space:pre-wrap;font-family:inherit;">${escapeXml(text)}</pre></body></html>`;
-      return downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `octopine-${Date.now()}.html`);
-    }
-    if (format === "mp3") {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, speaker })
-      });
-      if (!res.ok) {
-        alert("Neural MP3 export is temporarily unavailable.");
-        return;
-      }
-      const blob = await res.blob();
-      return downloadBlob(blob, `octopine-voice-${Date.now()}.mp3`);
-    }
-  }
-
-  // 3. MUSIC WAV / MIDI SYNTHESIZER
-  const NOTE_MAP = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
-  function noteToMidi(noteStr) {
-    const m = String(noteStr || "C4").match(/^([A-G][#b]?)(-?\d)$/);
-    if (!m) return 60;
-    return (Number(m[2]) + 1) * 12 + (NOTE_MAP[m[1]] ?? 0);
-  }
   function midiToFreq(midi) {
-    return 440 * Math.pow(2, (midi - 69) / 12);
+    return 440 * Math.pow(2, (Number(midi) - 69) / 12);
   }
 
-  function audioBufferToWavBlob(buffer) {
-    const numCh = buffer.numberOfChannels;
-    const len = buffer.length * numCh * 2 + 44;
-    const ab = new ArrayBuffer(len);
-    const view = new DataView(ab);
+  function audioBufferToWavBlob(audioBuffer) {
+    const numCh = audioBuffer.numberOfChannels;
+    const rate = audioBuffer.sampleRate;
+    const len = audioBuffer.length;
+    const dataBytes = len * numCh * 2;
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
     const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
     writeStr(0, "RIFF");
-    view.setUint32(4, len - 8, true);
+    view.setUint32(4, 36 + dataBytes, true);
     writeStr(8, "WAVE");
     writeStr(12, "fmt ");
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
     view.setUint16(22, numCh, true);
-    view.setUint32(24, buffer.sampleRate, true);
-    view.setUint32(28, buffer.sampleRate * numCh * 2, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * numCh * 2, true);
     view.setUint16(32, numCh * 2, true);
     view.setUint16(34, 16, true);
     writeStr(36, "data");
-    view.setUint32(40, buffer.length * numCh * 2, true);
-
+    view.setUint32(40, dataBytes, true);
+    const channels = [];
+    for (let c = 0; c < numCh; c++) channels.push(audioBuffer.getChannelData(c));
     let offset = 44;
-    const ch0 = buffer.getChannelData(0);
-    const ch1 = numCh > 1 ? buffer.getChannelData(1) : ch0;
-    for (let i = 0; i < buffer.length; i++) {
-      const s0 = Math.max(-1, Math.min(1, ch0[i]));
-      const s1 = Math.max(-1, Math.min(1, ch1[i]));
-      view.setInt16(offset, s0 < 0 ? s0 * 0x8000 : s0 * 0x7fff, true);
-      offset += 2;
-      if (numCh > 1) {
-        view.setInt16(offset, s1 < 0 ? s1 * 0x8000 : s1 * 0x7fff, true);
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < numCh; c++) {
+        const s = Math.max(-0.98, Math.min(0.98, channels[c][i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
         offset += 2;
       }
     }
-    return new Blob([ab], { type: "audio/wav" });
+    return new Blob([buffer], { type: "audio/wav" });
   }
 
   function buildMidiBlob(score) {
-    const bpm = Number(score.bpm) || 112;
-    const mpqn = Math.round(60000000 / bpm);
+    const bpm = Number(score.bpm) || 110;
+    const usPerBeat = Math.round(60000000 / bpm);
     const ppq = 480;
     const events = [];
-
-    const addNote = (beat, dur, midi, vel = 90) => {
-      const t0 = Math.max(0, Math.round(beat * ppq));
-      const t1 = Math.max(t0 + 60, Math.round((beat + dur) * ppq));
-      events.push({ tick: t0, bytes: [0x90, midi & 127, vel & 127] });
-      events.push({ tick: t1, bytes: [0x80, midi & 127, 0] });
+    const addNote = (beat, dur, note, vel = 90) => {
+      const start = Math.max(0, Math.round(beat * ppq));
+      const end = Math.max(start + 60, Math.round((beat + dur) * ppq));
+      const n = Math.min(127, Math.max(0, Math.round(note)));
+      events.push({ tick: start, data: [0x90, n, Math.min(127, Math.round(vel))] });
+      events.push({ tick: end, data: [0x80, n, 0] });
     };
-
-    (score.chords || []).forEach((c) => (c.notes || []).forEach((n) => addNote(c.beat, c.duration || 2, noteToMidi(n), 68)));
-    (score.melody || []).forEach((m) => addNote(m.beat, m.duration || 1, noteToMidi(m.note), Math.round((m.velocity || 0.85) * 110)));
-    (score.bass || []).forEach((b) => addNote(b.beat, b.duration || 2, noteToMidi(b.note), 95));
-
+    (score.melody || []).forEach((m) => addNote(m.beat, m.duration || 0.5, m.note, (m.velocity || 0.8) * 110));
+    (score.bass || []).forEach((b) => addNote(b.beat, b.duration || 0.75, b.note, (b.velocity || 0.8) * 105));
+    (score.chords || []).forEach((c) => (c.notes || []).forEach((n) => addNote(c.beat, c.duration || 2, n, 72)));
     events.sort((a, b) => a.tick - b.tick);
-    const trackBytes = [0x00, 0xff, 0x51, 0x03, (mpqn >> 16) & 255, (mpqn >> 8) & 255, mpqn & 255];
+
+    const trackBytes = [
+      0x00, 0xff, 0x51, 0x03,
+      (usPerBeat >> 16) & 0xff, (usPerBeat >> 8) & 0xff, usPerBeat & 0xff
+    ];
     let lastTick = 0;
-    const writeVar = (v) => {
-      const out = [v & 0x7f];
-      let val = v >> 7;
-      while (val > 0) {
-        out.unshift((val & 0x7f) | 0x80);
-        val >>= 7;
-      }
-      return out;
-    };
     for (const ev of events) {
-      const delta = ev.tick - lastTick;
+      let delta = ev.tick - lastTick;
       lastTick = ev.tick;
-      trackBytes.push(...writeVar(delta), ...ev.bytes);
+      const vlq = [];
+      vlq.push(delta & 0x7f);
+      while ((delta >>= 7) > 0) vlq.unshift((delta & 0x7f) | 0x80);
+      trackBytes.push(...vlq, ...ev.data);
     }
     trackBytes.push(0x00, 0xff, 0x2f, 0x00);
 
-    const hdr = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, (ppq >> 8) & 255, ppq & 255];
-    const tLen = trackBytes.length;
-    const trkHdr = [0x4d, 0x54, 0x72, 0x6b, (tLen >> 24) & 255, (tLen >> 16) & 255, (tLen >> 8) & 255, tLen & 255];
-    return new Blob([new Uint8Array([...hdr, ...trkHdr, ...trackBytes])], { type: "audio/midi" });
+    const header = [
+      0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+      0x00, 0x00, 0x00, 0x01, (ppq >> 8) & 0xff, ppq & 0xff,
+      0x4d, 0x54, 0x72, 0x6b,
+      (trackBytes.length >> 24) & 0xff, (trackBytes.length >> 16) & 0xff,
+      (trackBytes.length >> 8) & 0xff, trackBytes.length & 0xff
+    ];
+    return new Blob([new Uint8Array([...header, ...trackBytes])], { type: "audio/midi" });
   }
 
   async function synthesizeMusic(score) {
-    const bpm = Number(score.bpm) || 112;
-    const secPerBeat = 60 / bpm;
-    const totalBeats = Number(score.totalBeats) || 32;
-    const durationSec = Math.min(Math.max(totalBeats * secPerBeat + 1.5, 6), 45);
+    const bpm = Number(score.bpm) || 110;
+    const beatSec = 60 / bpm;
+    const totalBeats = Number(score.totalBeats) || 16;
+    const durationSec = totalBeats * beatSec + 1.2;
     const sampleRate = 44100;
-    const ctx = new OfflineAudioContext(2, Math.floor(durationSec * sampleRate), sampleRate);
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const ctx = new OfflineCtx(2, Math.ceil(durationSec * sampleRate), sampleRate);
 
     const master = ctx.createGain();
     master.gain.value = 0.65;
     master.connect(ctx.destination);
 
-    // Chords (warm pad)
-    (score.chords || []).forEach((ch) => {
-      const t = (Number(ch.beat) || 0) * secPerBeat;
-      const d = (Number(ch.duration) || 2) * secPerBeat;
-      (ch.notes || []).forEach((n) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.value = midiToFreq(noteToMidi(n));
-        g.gain.setValueAtTime(0.001, t);
-        g.gain.linearRampToValueAtTime(0.12, t + 0.08);
-        g.gain.exponentialRampToValueAtTime(0.001, t + d);
-        osc.connect(g).connect(master);
-        osc.start(t);
-        osc.stop(t + d + 0.05);
+    function playTone(freq, start, dur, type, vol, panVal = 0) {
+      if (!Number.isFinite(freq) || freq <= 0) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(vol, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.08, dur));
+      osc.connect(gain);
+      if (panner) {
+        panner.pan.value = panVal;
+        gain.connect(panner);
+        panner.connect(master);
+      } else {
+        gain.connect(master);
+      }
+      osc.start(start);
+      osc.stop(start + dur + 0.05);
+    }
+
+    (score.chords || []).forEach((c) => {
+      const st = (c.beat || 0) * beatSec;
+      const dur = (c.duration || 4) * beatSec;
+      (c.notes || []).forEach((n, idx) => {
+        playTone(midiToFreq(n), st, dur, "triangle", 0.11, (idx - 1) * 0.25);
       });
     });
 
-    // Melody (lead synth)
-    (score.melody || []).forEach((m) => {
-      const t = (Number(m.beat) || 0) * secPerBeat;
-      const d = (Number(m.duration) || 1) * secPerBeat;
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.value = midiToFreq(noteToMidi(m.note));
-      filter.type = "lowpass";
-      filter.frequency.value = 2400;
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.18 * (m.velocity || 0.85), t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      osc.connect(filter).connect(g).connect(master);
-      osc.start(t);
-      osc.stop(t + d + 0.04);
-    });
-
-    // Bass
     (score.bass || []).forEach((b) => {
-      const t = (Number(b.beat) || 0) * secPerBeat;
-      const d = (Number(b.duration) || 2) * secPerBeat;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = midiToFreq(noteToMidi(b.note));
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.28, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      osc.connect(g).connect(master);
-      osc.start(t);
-      osc.stop(t + d + 0.05);
+      playTone(midiToFreq(b.note), (b.beat || 0) * beatSec, (b.duration || 0.75) * beatSec, "sawtooth", 0.18 * (b.velocity || 0.8), 0);
     });
 
-    // Drums
-    const drums = score.drums || {};
-    (drums.kick || []).forEach((beat) => {
-      const t = beat * secPerBeat;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.frequency.setValueAtTime(140, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-      g.gain.setValueAtTime(0.45, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-      osc.connect(g).connect(master);
-      osc.start(t);
-      osc.stop(t + 0.2);
+    (score.melody || []).forEach((m) => {
+      playTone(midiToFreq(m.note), (m.beat || 0) * beatSec, (m.duration || 0.5) * beatSec, "sine", 0.24 * (m.velocity || 0.8), 0.15);
+    });
+
+    (score.drums || []).forEach((d) => {
+      const st = (d.beat || 0) * beatSec;
+      if (d.type === "kick") {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.frequency.setValueAtTime(140, st);
+        osc.frequency.exponentialRampToValueAtTime(42, st + 0.14);
+        g.gain.setValueAtTime(0.45, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.18);
+        osc.connect(g); g.connect(master);
+        osc.start(st); osc.stop(st + 0.2);
+      } else if (d.type === "snare" || d.type === "hihat") {
+        const bufSize = Math.floor(sampleRate * (d.type === "snare" ? 0.14 : 0.05));
+        const noiseBuf = ctx.createBuffer(1, bufSize, sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(d.type === "snare" ? 0.18 : 0.08, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + (d.type === "snare" ? 0.13 : 0.045));
+        src.connect(g); g.connect(master);
+        src.start(st);
+      }
     });
 
     const rendered = await ctx.startRendering();
     const wavBlob = audioBufferToWavBlob(rendered);
     const midiBlob = buildMidiBlob(score);
-    return {
-      wavUrl: URL.createObjectURL(wavBlob),
-      midiUrl: URL.createObjectURL(midiBlob)
-    };
+    return { wavBlob, midiBlob, audioBuffer: rendered };
   }
 
-  // 4. VIDEO CANVAS / MEDIARECORDER STUDIO
-  async function createVideoFromPlan(plan, onProgress) {
-    const scenes = Array.isArray(plan.scenes) ? plan.scenes.slice(0, 4) : [];
-    const loadedFrames = [];
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
 
+  async function renderVideoFromPlan(plan, onProgress) {
+    const scenes = (plan.scenes || []).slice(0, 3);
+    const frames = [];
     for (let i = 0; i < scenes.length; i++) {
-      onProgress(`Generating scene ${i + 1} of ${scenes.length} with FLUX...`);
+      if (onProgress) onProgress(i + 1, scenes.length, `Generating Scene ${i + 1}/${scenes.length}...`);
       const res = await fetch("/api/image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: scenes[i].imagePrompt, steps: 4 })
       });
       const data = await res.json();
-      if (!data.imageUrl) throw new Error("Scene image generation failed");
-      const img = await new Promise((resolve, reject) => {
-        const im = new Image();
-        im.onload = () => resolve(im);
-        im.onerror = reject;
-        im.src = data.imageUrl;
-      });
-      loadedFrames.push({ img, scene: scenes[i] });
+      if (!res.ok || !data.dataUrl) throw new Error(data.error || `Scene ${i + 1} failed`);
+      const img = await loadImageEl(data.dataUrl);
+      frames.push({ img, dataUrl: data.dataUrl, scene: scenes[i] });
     }
 
-    onProgress("Rendering 1280×720 WebM video...");
+    if (onProgress) onProgress(scenes.length, scenes.length, "Rendering HD Video...");
+
     const canvas = document.createElement("canvas");
-    canvas.width = 1280;
-    canvas.height = 720;
+    canvas.width = 960;
+    canvas.height = 540;
     const ctx = canvas.getContext("2d");
 
-    const stream = canvas.captureStream(30);
-    const recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm" });
+    const codecs = [
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm",
+      "video/mp4"
+    ];
+    const mimeType = codecs.find((c) => window.MediaRecorder && MediaRecorder.isTypeSupported(c)) || "";
+    const stream = canvas.captureStream(24);
+    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     const chunks = [];
     recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
     const donePromise = new Promise((resolve) => {
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: "video/webm" });
-        resolve(URL.createObjectURL(blob));
-      };
+      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || "video/webm" }));
     });
 
-    recorder.start();
-    const fps = 30;
-    for (const frame of loadedFrames) {
-      const dur = Number(frame.scene.durationSec) || 3.5;
-      const totalFrames = Math.floor(dur * fps);
-      for (let f = 0; f < totalFrames; f++) {
-        const p = f / totalFrames;
-        const motion = frame.scene.motion || "zoom-in";
-        let scale = 1.05;
-        let ox = 0;
-        if (motion === "zoom-in") scale = 1 + p * 0.12;
-        else if (motion === "zoom-out") scale = 1.12 - p * 0.12;
-        else if (motion === "pan-left") ox = -p * 48;
-        else if (motion === "pan-right") ox = p * 48;
+    recorder.start(150);
+    const sceneDurationMs = 2800;
+    const totalMs = frames.length * sceneDurationMs;
+    const startTime = performance.now();
 
-        ctx.fillStyle = "#000";
+    await new Promise((resolve) => {
+      function tick(now) {
+        const elapsed = now - startTime;
+        if (elapsed >= totalMs) {
+          resolve();
+          return;
+        }
+        const idx = Math.min(frames.length - 1, Math.floor(elapsed / sceneDurationMs));
+        const localT = (elapsed % sceneDurationMs) / sceneDurationMs;
+        const { img, scene } = frames[idx];
+
+        ctx.fillStyle = "#050811";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        const w = canvas.width * scale;
-        const h = canvas.height * scale;
-        ctx.drawImage(frame.img, (canvas.width - w) / 2 + ox, (canvas.height - h) / 2, w, h);
 
-        // Cinematic subtitle bar
-        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-        ctx.fillRect(0, canvas.height - 84, canvas.width, 84);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "600 26px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(frame.scene.caption || "", canvas.width / 2, canvas.height - 34);
+        const zoom = scene.motion === "zoom_out" ? (1.16 - 0.14 * localT) : (1.0 + 0.14 * localT);
+        const panX = scene.motion === "pan_right" ? (-24 + 48 * localT) : scene.motion === "pan_left" ? (24 - 48 * localT) : 0;
+        const dw = canvas.width * zoom;
+        const dh = canvas.height * zoom;
+        const dx = (canvas.width - dw) / 2 + panX;
+        const dy = (canvas.height - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
 
-        await new Promise((r) => setTimeout(r, 1000 / fps));
+        if (localT < 0.12 && idx > 0) {
+          ctx.fillStyle = `rgba(5, 8, 17, ${1 - localT / 0.12})`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Lower-third cinematic caption
+        ctx.fillStyle = "rgba(7, 9, 15, 0.72)";
+        ctx.fillRect(28, canvas.height - 76, canvas.width - 56, 48);
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillRect(28, canvas.height - 76, 4, 48);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 18px Inter, sans-serif";
+        ctx.fillText(String(scene.caption || scene.title || "").slice(0, 64), 46, canvas.height - 46);
+
+        requestAnimationFrame(tick);
       }
-    }
+      requestAnimationFrame(tick);
+    });
+
     recorder.stop();
-    const videoUrl = await donePromise;
-    return { videoUrl, title: plan.title || "Octopine Cinema" };
+    const videoBlob = await donePromise;
+    return { videoBlob, frames: frames.map((f) => ({ dataUrl: f.dataUrl, title: f.scene.title })) };
   }
 
-  // 5. AUTOCAD SVG BLUEPRINT RENDERER
-  function renderCadSvg(geometry) {
-    const entities = Array.isArray(geometry && geometry.entities) ? geometry.entities : [];
-    let minX = 0, minY = 0, maxX = 200, maxY = 120;
-    entities.forEach((e) => {
-      if (e.type === "RECT") {
-        minX = Math.min(minX, e.x || 0);
-        minY = Math.min(minY, e.y || 0);
-        maxX = Math.max(maxX, (e.x || 0) + (e.width || 0));
-        maxY = Math.max(maxY, (e.y || 0) + (e.height || 0));
-      } else if (e.type === "CIRCLE" || e.type === "ARC") {
-        minX = Math.min(minX, (e.cx || 0) - (e.r || 0));
-        minY = Math.min(minY, (e.cy || 0) - (e.r || 0));
-        maxX = Math.max(maxX, (e.cx || 0) + (e.r || 0));
-        maxY = Math.max(maxY, (e.cy || 0) + (e.r || 0));
-      } else if (e.type === "LINE") {
-        minX = Math.min(minX, e.x1 || 0, e.x2 || 0);
-        minY = Math.min(minY, e.y1 || 0, e.y2 || 0);
-        maxX = Math.max(maxX, e.x1 || 0, e.x2 || 0);
-        maxY = Math.max(maxY, e.y1 || 0, e.y2 || 0);
+  async function editPdfWithSpec(arrayBuffers, spec) {
+    if (!window.PDFLib) throw new Error("pdf-lib not loaded yet.");
+    const { PDFDocument, rgb, degrees, StandardFonts } = window.PDFLib;
+    const baseDoc = await PDFDocument.load(arrayBuffers[0].slice(0));
+
+    for (let i = 1; i < arrayBuffers.length; i++) {
+      const extraDoc = await PDFDocument.load(arrayBuffers[i].slice(0));
+      const copied = await baseDoc.copyPages(extraDoc, extraDoc.getPageIndices());
+      copied.forEach((p) => baseDoc.addPage(p));
+    }
+
+    if (Array.isArray(spec.keepPages) && spec.keepPages.length > 0) {
+      const keepSet = new Set(spec.keepPages.map((n) => Number(n) - 1));
+      const total = baseDoc.getPageCount();
+      for (let i = total - 1; i >= 0; i--) {
+        if (!keepSet.has(i)) baseDoc.removePage(i);
+      }
+    } else if (Array.isArray(spec.deletePages) && spec.deletePages.length > 0) {
+      const delSet = new Set(spec.deletePages.map((n) => Number(n) - 1));
+      const total = baseDoc.getPageCount();
+      for (let i = total - 1; i >= 0; i--) {
+        if (delSet.has(i) && baseDoc.getPageCount() > 1) baseDoc.removePage(i);
+      }
+    }
+
+    const font = await baseDoc.embedFont(StandardFonts.HelveticaBold);
+    const pages = baseDoc.getPages();
+
+    if (Array.isArray(spec.rotatePages)) {
+      for (const r of spec.rotatePages) {
+        const idx = Number(r.page) - 1;
+        if (pages[idx]) {
+          const cur = pages[idx].getRotation().angle || 0;
+          pages[idx].setRotation(degrees((cur + Number(r.degrees || 90)) % 360));
+        }
+      }
+    }
+
+    pages.forEach((page) => {
+      const { width, height } = page.getSize();
+      if (spec.header) {
+        page.drawRectangle({ x: 0, y: height - 34, width, height: 34, color: rgb(0.06, 0.09, 0.16) });
+        page.drawText(String(spec.header).slice(0, 90), {
+          x: 24, y: height - 22, size: 11, font, color: rgb(0.95, 0.97, 1)
+        });
+      }
+      if (spec.watermark) {
+        page.drawText(String(spec.watermark).slice(0, 40), {
+          x: width * 0.18, y: height * 0.45, size: 42, font,
+          color: rgb(0.85, 0.15, 0.25), opacity: 0.24, rotate: degrees(32)
+        });
       }
     });
-    const pad = Math.max((maxX - minX) * 0.18, 25);
-    const vx = minX - pad;
-    const vy = minY - pad;
-    const vw = (maxX - minX) + pad * 2;
-    const vh = (maxY - minY) + pad * 2;
 
-    const svgItems = entities.map((e) => {
-      const layer = String(e.layer || "OUTLINE").toUpperCase();
-      const color = layer === "CENTERLINES" ? "#f43f5e" : layer === "DIMENSIONS" ? "#facc15" : layer === "HOLES" ? "#34d399" : "#22d3ee";
-      const dash = layer === "CENTERLINES" ? 'stroke-dasharray="4 3"' : "";
-      if (e.type === "RECT") {
-        return `<rect x="${e.x}" y="${e.y}" width="${e.width}" height="${e.height}" fill="none" stroke="${color}" stroke-width="1.4" />`;
+    if (Array.isArray(spec.addText)) {
+      for (const t of spec.addText) {
+        const idx = Math.max(0, (Number(t.page) || 1) - 1);
+        if (pages[idx] && t.text) {
+          pages[idx].drawText(String(t.text), {
+            x: Number(t.x) || 40, y: Number(t.y) || 40, size: 12, font, color: rgb(0.1, 0.2, 0.6)
+          });
+        }
       }
-      if (e.type === "CIRCLE") {
-        return `<circle cx="${e.cx}" cy="${e.cy}" r="${e.r}" fill="none" stroke="${color}" stroke-width="1.3" />`;
-      }
-      if (e.type === "LINE") {
-        return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${color}" stroke-width="1.1" ${dash} />`;
-      }
-      if (e.type === "POLYLINE" && Array.isArray(e.points)) {
-        const pts = e.points.map((p) => `${p[0]},${p[1]}`).join(" ");
-        return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.3" />`;
-      }
-      if (e.type === "TEXT") {
-        return `<text x="${e.x}" y="${e.y}" fill="#facc15" font-size="${Math.max(e.height || 5, 4)}" font-family="JetBrains Mono, monospace">${escapeXml(e.text)}</text>`;
-      }
-      return "";
-    }).join("\n");
+    }
 
-    return `<svg class="artifact-cad-svg" viewBox="${vx} ${vy} ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <pattern id="cadGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(34,211,238,0.1)" stroke-width="0.6"/>
-    </pattern>
-  </defs>
-  <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#0a192f"/>
-  <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#cadGrid)"/>
-  ${svgItems}
-</svg>`;
+    const bytes = await baseDoc.save();
+    return new Blob([bytes], { type: "application/pdf" });
   }
 
-  // 6. OCTOPINE LIVE VOICE & TTS ENGINE
-  let activeAudio = null;
-
-  function stopSpeaking() {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
+  async function imagesToPdf(imageDataUrls) {
+    if (!window.PDFLib) throw new Error("pdf-lib not loaded yet.");
+    const { PDFDocument } = window.PDFLib;
+    const doc = await PDFDocument.create();
+    for (const url of imageDataUrls) {
+      const res = await fetch(url);
+      const buf = await res.arrayBuffer();
+      const img = url.includes("image/png") ? await doc.embedPng(buf) : await doc.embedJpg(buf);
+      const page = doc.addPage([img.width, img.height]);
+      page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
     }
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    const bytes = await doc.save();
+    return new Blob([bytes], { type: "application/pdf" });
   }
 
-  async function speakText(text, speaker = "asteria") {
-    stopSpeaking();
-    const clean = String(text || "").replace(/```[\s\S]*?```/g, "").replace(/[*_#`>]/g, "").trim();
-    if (!clean) return;
-    try {
+  async function buildDocxBlob(title, text) {
+    if (!window.JSZip) throw new Error("JSZip not loaded.");
+    const zip = new window.JSZip();
+    zip.file("[Content_Types].xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '</Types>'
+    );
+    zip.folder("_rels").file(".rels",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+      '</Relationships>'
+    );
+    const paras = [title, ...String(text || "").split(/\r?\n/)].map((line) =>
+      `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
+    ).join("");
+    zip.folder("word").file("document.xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      paras +
+      '</w:body></w:document>'
+    );
+    return await zip.generateAsync({ type: "blob" });
+  }
+
+  function buildHeadedPdfBlob(title, bodyText) {
+    if (!window.jspdf) throw new Error("jsPDF not loaded.");
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const pw = doc.internal.pageSize.getWidth();
+    const ph = doc.internal.pageSize.getHeight();
+    doc.setFillColor(10, 14, 26);
+    doc.rect(0, 0, pw, 56, "F");
+    doc.setTextColor(34, 211, 238);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("OCTOPINE AI", 36, 26);
+    doc.setTextColor(241, 245, 249);
+    doc.setFontSize(11);
+    doc.text(String(title || "Report").slice(0, 72), 36, 44);
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10.5);
+    const lines = doc.splitTextToSize(String(bodyText || ""), pw - 72);
+    let y = 84;
+    for (const line of lines) {
+      if (y > ph - 48) {
+        doc.addPage();
+        y = 48;
+      }
+      doc.text(line, 36, y);
+      y += 15;
+    }
+    return doc.output("blob");
+  }
+
+  async function exportContent(format, title, content, extra = {}) {
+    const safe = String(title || "octopine_export").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 36);
+    if (format === "headedpdf") {
+      downloadBlob(buildHeadedPdfBlob(title, content), `${safe}.pdf`);
+    } else if (format === "docx") {
+      downloadBlob(await buildDocxBlob(title, content), `${safe}.docx`);
+    } else if (format === "xlsx" && window.XLSX) {
+      const rows = String(content || "").split(/\r?\n/).map((r) => r.split(","));
+      const ws = window.XLSX.utils.aoa_to_sheet(rows);
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+      const out = window.XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${safe}.xlsx`);
+    } else if (format === "csv") {
+      downloadBlob(new Blob([content], { type: "text/csv;charset=utf-8" }), `${safe}.csv`);
+    } else if (format === "md") {
+      downloadBlob(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safe}.md`);
+    } else if (format === "html") {
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>body{font-family:Inter,sans-serif;max-width:820px;margin:40px auto;line-height:1.6;padding:0 16px;}</style></head><body><h1>${escapeXml(title)}</h1><pre style="white-space:pre-wrap;font-family:inherit;">${escapeXml(content)}</pre></body></html>`;
+      downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${safe}.html`);
+    } else if (format === "json") {
+      downloadBlob(new Blob([JSON.stringify(extra.thread || { title, content }, null, 2)], { type: "application/json" }), `${safe}.json`);
+    } else if (format === "txt") {
+      downloadBlob(new Blob([content], { type: "text/plain;charset=utf-8" }), `${safe}.txt`);
+    } else if (format === "mp3") {
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: clean, speaker })
+        body: JSON.stringify({ text: content.slice(0, 1800), speaker: extra.speaker || "asteria" })
       });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        activeAudio = new Audio(url);
-        await new Promise((resolve) => {
-          activeAudio.onended = resolve;
-          activeAudio.onerror = resolve;
-          activeAudio.play().catch(resolve);
-        });
-        URL.revokeObjectURL(url);
-        return;
-      }
-    } catch (_) {}
-
-    // Fallback to browser SpeechSynthesis
-    if (window.speechSynthesis) {
-      await new Promise((resolve) => {
-        const utter = new SpeechSynthesisUtterance(clean.slice(0, 900));
-        utter.onend = resolve;
-        utter.onerror = resolve;
-        window.speechSynthesis.speak(utter);
-      });
+      if (!res.ok) throw new Error("TTS export failed");
+      downloadBlob(await res.blob(), `${safe}.mp3`);
     }
   }
 
   window.OctopineStudio = {
+    downloadBlob,
+    blobToBase64,
+    arrayBufferToBase64,
+    audioBlobToWavBase64,
     readAnyFile,
-    exportContent,
     synthesizeMusic,
-    createVideoFromPlan,
-    renderCadSvg,
-    speakText,
-    stopSpeaking,
-    downloadBlob
+    renderVideoFromPlan,
+    editPdfWithSpec,
+    imagesToPdf,
+    buildDocxBlob,
+    buildHeadedPdfBlob,
+    exportContent
   };
 })();

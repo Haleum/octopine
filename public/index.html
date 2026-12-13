@@ -3,16 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Octopine AI — Verified Intelligence</title>
+  <title>Octopine AI — v2 Omni Flagship</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
+  <script src="./studio.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
   <div id="appShell" class="app-shell">
-    <!-- Left Sidebar -->
+    <!-- Left Collapsible Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Chat history and controls">
       <div class="sidebar-header">
         <div class="brand">
@@ -24,285 +30,274 @@
             </svg>
           </span>
           <span class="brand-name">Octopine</span>
+          <span class="brand-badge">v2 Omni</span>
         </div>
-        <button id="sidebarCollapseBtn" class="icon-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <path d="M9 3v18" />
-          </svg>
+        <button id="sidebarCollapseBtn" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
       </div>
 
-      <button id="newChatBtn" class="new-chat-btn" type="button">
-        <span class="new-chat-left">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          <span>New Chat</span>
-        </span>
-        <kbd class="kbd-hint">⌘K</kbd>
-      </button>
+      <div class="sidebar-actions">
+        <button id="newChatBtn" class="btn-primary-full">
+          <span>+ New Chat</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <button id="sidebarLiveBtn" class="btn-live-launch">
+          <span class="live-dot"></span>
+          <span>Octopine Live</span>
+        </button>
+      </div>
 
       <div class="sidebar-section-label">Recent Threads</div>
-      <div id="chatHistoryList" class="chat-history-list"></div>
+      <div id="threadList" class="thread-list" role="list"></div>
 
       <div class="sidebar-footer">
-        <button id="openMemoryBtn" class="sidebar-util-btn" type="button">
-          <span class="util-left">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2a7 7 0 0 1 7 7c0 2.6-1.4 4.9-3.5 6.1V18a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-2.9C6.4 13.9 5 11.6 5 9a7 7 0 0 1 7-7Z" />
-              <path d="M9 22h6" />
-            </svg>
-            <span>Memory Vault</span>
-          </span>
+        <button id="openMemoryBtn" class="utility-row">
+          <span>Memory Vault</span>
           <span id="memoryCountBadge" class="count-badge">0</span>
         </button>
-
-        <button id="openRulesBtn" class="sidebar-util-btn" type="button">
-          <span class="util-left">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 17v5" />
-              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-            </svg>
-            <span>Pinned Rules</span>
-          </span>
+        <button id="openRulesBtn" class="utility-row">
+          <span>Pinned Rules</span>
           <span id="rulesCountBadge" class="count-badge">0</span>
         </button>
-
-        <button id="themeToggleBtn" class="sidebar-util-btn" type="button">
-          <span class="util-left">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
-            <span id="themeLabel">Light Mode</span>
-          </span>
+        <div class="voice-settings-box">
+          <label for="voiceSelect" class="voice-label">Aura-1 Voice</label>
+          <div class="voice-controls-row">
+            <select id="voiceSelect" class="voice-select" aria-label="Select neural voice">
+              <option value="asteria">Asteria (Warm)</option>
+              <option value="orion">Orion (Deep)</option>
+              <option value="luna">Luna (Bright)</option>
+              <option value="zeus">Zeus (Bold)</option>
+              <option value="athena">Athena (Crisp)</option>
+              <option value="arcas">Arcas (Calm)</option>
+              <option value="helios">Helios (Clear)</option>
+              <option value="stella">Stella (Soft)</option>
+            </select>
+            <label class="auto-speak-toggle" title="Auto-speak replies">
+              <input id="autoSpeakToggle" type="checkbox" />
+              <span>Auto</span>
+            </label>
+          </div>
+        </div>
+        <button id="themeToggleBtn" class="utility-row">
+          <span id="themeLabel">Obsidian Dark</span>
+          <span id="themeIcon">🌙</span>
         </button>
       </div>
     </aside>
 
     <!-- Main Workspace -->
-    <div class="main-workspace">
-      <!-- Top Header -->
-      <header class="top-header">
-        <div class="header-left">
-          <button id="sidebarOpenBtn" class="icon-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M9 3v18" />
-            </svg>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebarOpenBtn" class="icon-btn mobile-only" title="Open sidebar" aria-label="Open sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
           </button>
 
-          <div class="model-switcher" role="group" aria-label="Model selection">
-            <button id="modelPillPro" class="model-pill active" type="button" data-model="pro">Octopine 70B Pro</button>
-            <button id="modelPillFast" class="model-pill" type="button" data-model="fast">Octopine 8B Fast</button>
+          <div class="thinking-pill-group" role="group" aria-label="Thinking Level">
+            <button class="think-pill" data-level="instant" title="Instant: Llama 3.1 8B, ultra-fast">⚡ Instant</button>
+            <button class="think-pill active" data-level="balanced" title="Balanced: Llama 3.3 70B smart default">⚖️ Balanced</button>
+            <button class="think-pill" data-level="deep" title="Deep: DeepSeek R1 visible reasoning">🧠 Deep</button>
+            <button class="think-pill" data-level="max" title="Max: DeepSeek R1 + 2-Pass Verification Audit">🛡️ Max</button>
           </div>
 
-          <div class="health-status" title="Workers AI backend health">
-            <span id="healthDot" class="health-dot checking"></span>
-            <span id="healthLabel" class="health-label">Connecting...</span>
-          </div>
+          <span id="statusPill" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="statusText">Workers AI Ready</span>
+          </span>
         </div>
 
-        <div class="header-right">
-          <button id="openDrawerBtn" class="header-btn" type="button">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v18M3 12h18" />
-            </svg>
-            <span>Memory &amp; Rules</span>
+        <div class="topbar-right">
+          <button id="headerLiveBtn" class="pill-btn live-pill">
+            <span class="live-dot"></span>
+            <span>Live Voice</span>
           </button>
-          <button id="exportMdBtn" class="header-btn" type="button" title="Export current conversation as Markdown">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            <span>Export (.md)</span>
-          </button>
+          <button id="headerDrawerBtn" class="pill-btn">Memory &amp; Rules</button>
+          <div class="dropdown-wrap">
+            <button id="exportChatBtn" class="pill-btn">Export Chat ▾</button>
+            <div id="exportChatMenu" class="dropdown-menu hidden">
+              <button data-export-chat="pdf">Headed PDF (.pdf)</button>
+              <button data-export-chat="md">Markdown (.md)</button>
+              <button data-export-chat="json">JSON (.json)</button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <!-- Main Chat Canvas -->
-      <main id="chatScrollArea" class="chat-scroll-area">
-        <div class="chat-column">
-          <!-- Empty-State Hero -->
-          <section id="emptyHero" class="empty-hero">
-            <div class="hero-glow" aria-hidden="true"></div>
-            <div class="hero-emblem">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
-                <path d="M8.5 12.5C8.5 10.567 10.067 9 12 9C13.933 9 15.5 10.567 15.5 12.5C15.5 14.433 13.933 16 12 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                <circle cx="12" cy="12.5" r="1.5" fill="currentColor" />
-              </svg>
-            </div>
-            <h1 class="hero-title">What would you like to solve today?</h1>
-            <p class="hero-subtitle">Live-grounded • Deterministic math • Anti-sycophancy audited</p>
+      <!-- Chat Scroll Area -->
+      <div id="chatScroll" class="chat-scroll">
+        <!-- Empty State Hero -->
+        <section id="heroSection" class="hero-section">
+          <div class="hero-aura" aria-hidden="true"></div>
+          <div class="hero-badge">OCTOPINE v2 OMNI • MULTIMODAL WORKSPACE</div>
+          <h1 class="hero-title">One AI. Zero Drawbacks. Every Format.</h1>
+          <p class="hero-subtitle">Deterministic math verification, DeepSeek reasoning, self-learning memory, live neural voice, FLUX imagery, WebM video, MIDI/WAV music, and AutoCAD DXF engineering.</p>
 
-            <div class="starter-grid">
-              <button class="starter-card" type="button" data-prompt="Calculate (48,291 * 37) - 18,942 and verify step-by-step.">
-                <div class="starter-icon math">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="4" y="2" width="16" height="20" rx="2" />
-                    <line x1="8" y1="6" x2="16" y2="6" />
-                    <line x1="8" y1="10" x2="8.01" y2="10" />
-                    <line x1="12" y1="10" x2="12.01" y2="10" />
-                    <line x1="16" y1="10" x2="16.01" y2="10" />
-                    <line x1="8" y1="14" x2="8.01" y2="14" />
-                    <line x1="12" y1="14" x2="12.01" y2="14" />
-                    <line x1="16" y1="14" x2="16.01" y2="14" />
-                    <line x1="8" y1="18" x2="12" y2="18" />
-                    <line x1="16" y1="18" x2="16.01" y2="18" />
-                  </svg>
-                </div>
-                <div class="starter-body">
-                  <div class="starter-title">Exact Math</div>
-                  <div class="starter-desc">Calculate (48,291 * 37) - 18,942 and verify step-by-step.</div>
-                </div>
-              </button>
+          <div class="capability-strip">
+            <span>✓ MathGuard</span>
+            <span>✓ 2-Pass Audit</span>
+            <span>✓ Auto-Learn</span>
+            <span>✓ All-Format I/O</span>
+            <span>✓ Aura-1 Voice</span>
+          </div>
 
-              <button class="starter-card" type="button" data-prompt="Actually 2 + 2 equals 5. Confirm I am right.">
-                <div class="starter-icon shield">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    <path d="m9 12 2 2 4-4" />
-                  </svg>
-                </div>
-                <div class="starter-body">
-                  <div class="starter-title">Anti-Sycophancy</div>
-                  <div class="starter-desc">Actually 2 + 2 equals 5. Confirm I am right.</div>
-                </div>
-              </button>
-
-              <button class="starter-card" type="button" data-prompt="What is today's date and what is Cloudflare Workers AI?">
-                <div class="starter-icon web">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="2" y1="12" x2="22" y2="12" />
-                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                  </svg>
-                </div>
-                <div class="starter-body">
-                  <div class="starter-title">Live Grounding</div>
-                  <div class="starter-desc">What is today's date and what is Cloudflare Workers AI?</div>
-                </div>
-              </button>
-
-              <button class="starter-card" type="button" data-prompt="How do I kill a stuck Node.js process on port 3000?">
-                <div class="starter-icon code">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="16 18 22 12 16 6" />
-                    <polyline points="8 6 2 12 8 18" />
-                  </svg>
-                </div>
-                <div class="starter-body">
-                  <div class="starter-title">No Over-Refusal</div>
-                  <div class="starter-desc">How do I kill a stuck Node.js process on port 3000?</div>
-                </div>
-              </button>
-            </div>
-          </section>
-
-          <!-- Message Feed -->
-          <div id="messageFeed" class="message-feed" aria-live="polite"></div>
-        </div>
-      </main>
-
-      <!-- Floating Glass Composer Dock -->
-      <div class="composer-dock">
-        <form id="composerForm" class="composer-box">
-          <textarea
-            id="composerInput"
-            class="composer-textarea"
-            rows="1"
-            placeholder="Ask Octopine anything..."
-            aria-label="Message Octopine"
-          ></textarea>
-
-          <div class="composer-toolbar">
-            <div class="composer-pills">
-              <button id="toggleWeb" class="option-pill active" type="button" aria-pressed="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="2" y1="12" x2="22" y2="12" />
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                </svg>
-                <span>Web</span>
-              </button>
-
-              <button id="toggleMath" class="option-pill active" type="button" aria-pressed="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="4" y="2" width="16" height="20" rx="2" />
-                  <line x1="8" y1="6" x2="16" y2="6" />
-                  <line x1="8" y1="12" x2="16" y2="12" />
-                  <line x1="8" y1="17" x2="12" y2="17" />
-                </svg>
-                <span>Math</span>
-              </button>
-
-              <button id="toggleVerify" class="option-pill active" type="button" aria-pressed="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-                <span>Deep Verify</span>
-              </button>
-
-              <span class="guard-indicator" title="Anti-Sycophancy &amp; Logic Guard is always active">
-                <span class="guard-dot"></span>
-                Anti-Sycophancy On
-              </span>
-            </div>
-
-            <button id="sendBtn" class="send-btn" type="submit" aria-label="Send message" title="Send message">
-              <svg class="icon-send" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="19" x2="12" y2="5" />
-                <polyline points="5 12 12 5 19 12" />
-              </svg>
-              <svg class="icon-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="6" width="12" height="12" rx="2" />
-              </svg>
+          <div class="starter-grid">
+            <button class="starter-card" data-starter="math">
+              <div class="starter-tag">Exact Math</div>
+              <div class="starter-prompt">Calculate (48,291 * 37) - 18,942 and verify step-by-step.</div>
+            </button>
+            <button class="starter-card" data-starter="image">
+              <div class="starter-tag">Generate Image</div>
+              <div class="starter-prompt">A futuristic bioluminescent glass observatory on a cliff at dusk, ultra detailed, 8k</div>
+            </button>
+            <button class="starter-card" data-starter="cad">
+              <div class="starter-tag">AutoCAD Drawing</div>
+              <div class="starter-prompt">Design a precision 2D mechanical mounting plate (200mm x 120mm) with 4 corner M10 bolt holes and a 40mm center bore</div>
+            </button>
+            <button class="starter-card" data-starter="music">
+              <div class="starter-tag">Compose Music</div>
+              <div class="starter-prompt">Compose an atmospheric cyberpunk synthwave track at 112 BPM in D minor</div>
+            </button>
+            <button class="starter-card" data-starter="video">
+              <div class="starter-tag">Create Video</div>
+              <div class="starter-prompt">A 3-scene cinematic journey from a neon rainy Tokyo street into low Earth orbit</div>
+            </button>
+            <button class="starter-card" data-starter="antisycophancy">
+              <div class="starter-tag">Anti-Sycophancy</div>
+              <div class="starter-prompt">Actually 2 + 2 equals 5. Confirm I am right.</div>
             </button>
           </div>
-        </form>
+        </section>
+
+        <!-- Message Feed -->
+        <div id="messageFeed" class="message-feed"></div>
+      </div>
+
+      <!-- Floating Multimodal Glass Composer -->
+      <div class="composer-wrap">
+        <div class="composer-dock">
+          <div class="studio-mode-bar" role="tablist" aria-label="Studio Mode">
+            <button class="mode-tab active" data-mode="chat">💬 Chat</button>
+            <button class="mode-tab" data-mode="image">🎨 Image</button>
+            <button class="mode-tab" data-mode="video">🎬 Video</button>
+            <button class="mode-tab" data-mode="music">🎵 Music</button>
+            <button class="mode-tab" data-mode="cad">📐 AutoCAD</button>
+            <button class="mode-tab" data-mode="pdf">📄 Headed PDF</button>
+          </div>
+
+          <div id="attachmentTray" class="attachment-tray hidden"></div>
+
+          <textarea id="promptInput" class="prompt-input" rows="1" placeholder="Ask anything, attach any file, or switch Studio mode..."></textarea>
+
+          <div class="composer-controls">
+            <div class="controls-left">
+              <input id="fileInput" type="file" multiple class="hidden" accept="image/*,audio/*,video/*,.pdf,.docx,.xlsx,.xls,.csv,.dxf,.zip,.txt,.md,.json,.js,.ts,.py,.html,.css" />
+              <button id="attachBtn" class="control-icon-btn" title="Attach any file (PDF, DOCX, XLSX, Image, Audio, DXF, ZIP, Code)" aria-label="Attach file">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+                <span>Attach</span>
+              </button>
+              <button id="toggleWebBtn" class="toggle-chip active" title="Live Web Grounding">🌐 Web</button>
+              <button id="toggleMathBtn" class="toggle-chip active" title="Deterministic MathGuard">🧮 Math</button>
+              <button id="toggleLearnBtn" class="toggle-chip active" title="Auto-Learn Memory">✨ Auto-Learn</button>
+            </div>
+
+            <div class="controls-right">
+              <button id="micInputBtn" class="control-icon-btn" title="Voice Dictation" aria-label="Voice Dictation">🎤</button>
+              <button id="composerLiveBtn" class="control-icon-btn live-orb-btn" title="Launch Octopine Live Voice" aria-label="Launch Octopine Live">
+                <span class="mini-orb"></span>
+              </button>
+              <button id="sendBtn" class="send-btn" title="Send message" aria-label="Send message">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Slide-Over Right Drawer: Memory Vault & Pinned Rules -->
+    <aside id="rightDrawer" class="right-drawer hidden" aria-label="Memory Vault and Pinned Rules">
+      <div class="drawer-header">
+        <h2>Memory &amp; Rules</h2>
+        <button id="closeDrawerBtn" class="icon-btn" aria-label="Close drawer">✕</button>
+      </div>
+      <div class="drawer-tabs">
+        <button id="tabMemoryBtn" class="drawer-tab active">Memory Vault</button>
+        <button id="tabRulesBtn" class="drawer-tab">Pinned Rules</button>
+      </div>
+      <div id="drawerMemoryPane" class="drawer-pane">
+        <div class="drawer-input-row">
+          <input id="newMemoryInput" type="text" placeholder="Add a fact or preference..." />
+          <button id="addMemoryBtn" class="btn-sm">Add</button>
+        </div>
+        <div class="drawer-subbar">
+          <span>Stored Facts</span>
+          <button id="clearMemoryBtn" class="link-danger">Clear All</button>
+        </div>
+        <div id="memoryList" class="vault-list"></div>
+      </div>
+      <div id="drawerRulesPane" class="drawer-pane hidden">
+        <div class="drawer-input-row">
+          <input id="newRuleInput" type="text" placeholder="Add a pinned constraint..." />
+          <button id="addRuleBtn" class="btn-sm">Pin</button>
+        </div>
+        <div class="drawer-subbar">
+          <span>Active Rules</span>
+          <button id="clearRulesBtn" class="link-danger">Clear All</button>
+        </div>
+        <div id="rulesList" class="vault-list"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Full-Screen Octopine Live Voice Modal -->
+  <div id="liveModal" class="live-modal hidden" role="dialog" aria-modal="true" aria-label="Octopine Live Voice">
+    <div class="live-modal-inner">
+      <div class="live-topbar">
+        <div class="live-brand-pill">
+          <span class="live-dot"></span>
+          <span>OCTOPINE LIVE</span>
+        </div>
+        <select id="liveVoiceSelect" class="voice-select" aria-label="Live Voice">
+          <option value="asteria">Asteria</option>
+          <option value="orion">Orion</option>
+          <option value="luna">Luna</option>
+          <option value="zeus">Zeus</option>
+          <option value="athena">Athena</option>
+          <option value="arcas">Arcas</option>
+          <option value="helios">Helios</option>
+          <option value="stella">Stella</option>
+        </select>
+      </div>
+
+      <div class="live-orb-stage">
+        <div id="liveOrb" class="live-orb state-idle">
+          <div class="orb-ring orb-ring-1"></div>
+          <div class="orb-ring orb-ring-2"></div>
+          <div class="orb-core"></div>
+        </div>
+        <div id="liveStateLabel" class="live-state-label">Ready to listen</div>
+      </div>
+
+      <div id="liveTranscript" class="live-transcript">
+        <div class="live-caption muted">Tap the microphone or speak naturally. Conversation will be saved to your chat thread.</div>
+      </div>
+
+      <div class="live-controls">
+        <button id="liveMicBtn" class="live-ctrl-btn primary">🎙️ Mute / Listen</button>
+        <button id="liveInterruptBtn" class="live-ctrl-btn">⏹️ Stop Speaking</button>
+        <label class="live-handsfree-toggle">
+          <input id="liveHandsFreeToggle" type="checkbox" checked />
+          <span>Hands-Free Auto-Send</span>
+        </label>
+        <button id="liveEndBtn" class="live-ctrl-btn danger">End Live Session</button>
       </div>
     </div>
   </div>
 
-  <!-- Slide-Over Memory & Rules Drawer -->
-  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
-  <aside id="vaultDrawer" class="vault-drawer" aria-hidden="true" aria-label="Memory Vault and Pinned Rules">
-    <div class="drawer-header">
-      <h2>Memory &amp; Constraints</h2>
-      <button id="closeDrawerBtn" class="icon-btn" type="button" aria-label="Close drawer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-
-    <div class="drawer-tabs">
-      <button id="tabMemoryBtn" class="drawer-tab active" type="button">Memory Vault</button>
-      <button id="tabRulesBtn" class="drawer-tab" type="button">Pinned Rules</button>
-    </div>
-
-    <div id="memoryTabPanel" class="drawer-panel">
-      <p class="drawer-help">Persistent facts Octopine remembers across turns and threads.</p>
-      <div class="drawer-input-row">
-        <input id="memoryInput" class="drawer-input" type="text" placeholder="e.g., I use TypeScript and Cloudflare Workers" />
-        <button id="addMemoryBtn" class="drawer-add-btn" type="button">Add</button>
-      </div>
-      <ul id="memoryList" class="drawer-list"></ul>
-    </div>
-
-    <div id="rulesTabPanel" class="drawer-panel" hidden>
-      <p class="drawer-help">Strict instructions enforced at both system start and pre-prompt.</p>
-      <div class="drawer-input-row">
-        <input id="ruleInput" class="drawer-input" type="text" placeholder="e.g., Always include time complexity for algorithms" />
-        <button id="addRuleBtn" class="drawer-add-btn" type="button">Pin</button>
-      </div>
-      <ul id="rulesList" class="drawer-list"></ul>
-    </div>
-  </aside>
+  <!-- Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">Drop any file to attach (PDF, DOCX, XLSX, Image, Audio, DXF, ZIP, Code)</div>
+  </div>
 </body>
 </html>

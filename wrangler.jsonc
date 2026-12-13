@@ -1,0 +1,8 @@
+{
+  "name": "octopine",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-13",
+  "ai": {
+    "binding": "AI"
+  }
+}

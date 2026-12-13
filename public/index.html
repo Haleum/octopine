@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Octopine AI — v2 Omni Flagship</title>
+  <title>Octopine AI — v3 Apex Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322d3ee'/%3E%3Cstop offset='40%25' stop-color='%236366f1'/%3E%3Cstop offset='75%25' stop-color='%23ec4899'/%3E%3Cstop offset='100%25' stop-color='%23fbbf24'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%2307090f'/%3E%3Cpolygon points='32,6 50,14 58,32 50,50 32,58 14,50 6,32 14,14' fill='none' stroke='url(%23g)' stroke-width='3'/%3E%3Cpolygon points='32,14 45,21 50,32 45,43 32,50 19,43 14,32 19,21' fill='url(%23g)' fill-opacity='0.22' stroke='url(%23g)' stroke-width='2'/%3E%3Cpolygon points='32,22 42,32 32,42 22,32' fill='url(%23g)'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
-  <script src="./studio.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./studio.js?v=3" defer></script>
+  <script src="./app.js?v=3" defer></script>
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -23,281 +25,319 @@
       <div class="sidebar-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" />
-              <path d="M8.5 12.5C8.5 10.567 10.067 9 12 9C13.933 9 15.5 10.567 15.5 12.5C15.5 14.433 13.933 16 12 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-              <circle cx="12" cy="12.5" r="1.5" fill="currentColor" />
+            <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+              <defs>
+                <linearGradient id="prismSide" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#22d3ee" />
+                  <stop offset="38%" stop-color="#6366f1" />
+                  <stop offset="72%" stop-color="#ec4899" />
+                  <stop offset="100%" stop-color="#fbbf24" />
+                </linearGradient>
+              </defs>
+              <polygon points="32,5 51,13 59,32 51,51 32,59 13,51 5,32 13,13" stroke="url(#prismSide)" stroke-width="2.6" fill="url(#prismSide)" fill-opacity="0.08" />
+              <polygon points="32,12 46,19 52,32 46,45 32,52 18,45 12,32 18,19" stroke="url(#prismSide)" stroke-width="1.8" fill="url(#prismSide)" fill-opacity="0.16" />
+              <path d="M32 5 L32 22 M59 32 L42 32 M32 59 L32 42 M5 32 L22 32 M13 13 L25 25 M51 13 L39 25 M51 51 L39 39 M13 51 L25 39" stroke="url(#prismSide)" stroke-width="1.2" stroke-opacity="0.6" />
+              <polygon points="32,21 43,32 32,43 21,32" fill="url(#prismSide)" />
             </svg>
           </span>
           <span class="brand-name">Octopine</span>
-          <span class="brand-badge">v2 Omni</span>
+          <span class="brand-badge">v3 Apex</span>
         </div>
-        <button id="sidebarCollapseBtn" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
-        </button>
-      </div>
-
-      <div class="sidebar-actions">
-        <button id="newChatBtn" class="btn-primary-full">
+        <button id="newChatBtn" class="btn-new-chat" title="Start New Chat (Cmd/Ctrl+K)">
           <span>+ New Chat</span>
           <kbd>⌘K</kbd>
         </button>
-        <button id="sidebarLiveBtn" class="btn-live-launch">
-          <span class="live-dot"></span>
-          <span>Octopine Live</span>
-        </button>
       </div>
 
-      <div class="sidebar-section-label">Recent Threads</div>
-      <div id="threadList" class="thread-list" role="list"></div>
+      <button id="liveLaunchBtn" class="btn-live-glow" title="Launch Octopine Live Voice + Video">
+        <span class="live-dot"></span>
+        <span>Octopine Live (Voice + Video)</span>
+      </button>
+
+      <div class="sidebar-section">
+        <div class="section-label">Recent Threads</div>
+        <div id="threadList" class="thread-list"></div>
+      </div>
 
       <div class="sidebar-footer">
-        <button id="openMemoryBtn" class="utility-row">
-          <span>Memory Vault</span>
-          <span id="memoryCountBadge" class="count-badge">0</span>
-        </button>
-        <button id="openRulesBtn" class="utility-row">
-          <span>Pinned Rules</span>
-          <span id="rulesCountBadge" class="count-badge">0</span>
-        </button>
-        <div class="voice-settings-box">
-          <label for="voiceSelect" class="voice-label">Aura-1 Voice</label>
-          <div class="voice-controls-row">
-            <select id="voiceSelect" class="voice-select" aria-label="Select neural voice">
-              <option value="asteria">Asteria (Warm)</option>
-              <option value="orion">Orion (Deep)</option>
-              <option value="luna">Luna (Bright)</option>
-              <option value="zeus">Zeus (Bold)</option>
-              <option value="athena">Athena (Crisp)</option>
-              <option value="arcas">Arcas (Calm)</option>
-              <option value="helios">Helios (Clear)</option>
-              <option value="stella">Stella (Soft)</option>
-            </select>
-            <label class="auto-speak-toggle" title="Auto-speak replies">
-              <input id="autoSpeakToggle" type="checkbox" />
-              <span>Auto</span>
-            </label>
-          </div>
+        <div class="vault-quick-row">
+          <button id="sidebarMemoryBtn" class="vault-chip" title="Open Memory Vault">
+            <span>Memory</span>
+            <strong id="memoryCount">0</strong>
+          </button>
+          <button id="sidebarRulesBtn" class="vault-chip" title="Open Pinned Rules">
+            <span>Rules</span>
+            <strong id="rulesCount">0</strong>
+          </button>
         </div>
-        <button id="themeToggleBtn" class="utility-row">
-          <span id="themeLabel">Obsidian Dark</span>
-          <span id="themeIcon">🌙</span>
-        </button>
+
+        <div class="voice-select-row">
+          <label for="voiceSelect">Aura-1 Voice</label>
+          <select id="voiceSelect" class="select-compact">
+            <option value="asteria">Asteria (Warm)</option>
+            <option value="orion">Orion (Deep)</option>
+            <option value="luna">Luna (Clear)</option>
+            <option value="zeus">Zeus (Bold)</option>
+            <option value="athena">Athena (Crisp)</option>
+            <option value="arcas">Arcas (Calm)</option>
+            <option value="helios">Helios (Bright)</option>
+            <option value="stella">Stella (Smooth)</option>
+          </select>
+        </div>
+
+        <div class="footer-actions">
+          <button id="themeToggleBtn" class="btn-ghost" title="Toggle Dark / Light Theme">
+            <span id="themeIcon">☀</span>
+            <span id="themeLabel">Ivory Light</span>
+          </button>
+          <button id="cmdPaletteBtn" class="btn-ghost" title="Command Palette (Cmd/Ctrl+K)">
+            <span>⌘K</span>
+          </button>
+        </div>
       </div>
     </aside>
 
     <!-- Main Workspace -->
-    <main class="workspace">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button id="sidebarOpenBtn" class="icon-btn mobile-only" title="Open sidebar" aria-label="Open sidebar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
-          </button>
-
-          <div class="thinking-pill-group" role="group" aria-label="Thinking Level">
-            <button class="think-pill" data-level="instant" title="Instant: Llama 3.1 8B, ultra-fast">⚡ Instant</button>
-            <button class="think-pill active" data-level="balanced" title="Balanced: Llama 3.3 70B smart default">⚖️ Balanced</button>
-            <button class="think-pill" data-level="deep" title="Deep: DeepSeek R1 visible reasoning">🧠 Deep</button>
-            <button class="think-pill" data-level="max" title="Max: DeepSeek R1 + 2-Pass Verification Audit">🛡️ Max</button>
+    <main class="main-workspace">
+      <header class="top-header">
+        <div class="header-left">
+          <button id="sidebarToggleBtn" class="icon-btn" title="Toggle Sidebar" aria-label="Toggle Sidebar">☰</button>
+          <div id="thinkingControl" class="segmented-control" role="group" aria-label="Thinking Level">
+            <button class="seg-btn" data-level="instant">Instant</button>
+            <button class="seg-btn active" data-level="balanced">Balanced</button>
+            <button class="seg-btn" data-level="deep">Deep</button>
+            <button class="seg-btn" data-level="max">Max</button>
           </div>
-
-          <span id="statusPill" class="status-pill">
-            <span class="status-dot"></span>
-            <span id="statusText">Workers AI Ready</span>
-          </span>
+          <button id="agentToggleBtn" class="agent-pill" title="Toggle Autonomous ReAct Agent Mode">
+            <span class="agent-spark">✦</span>
+            <span>Agent Mode</span>
+          </button>
         </div>
 
-        <div class="topbar-right">
-          <button id="headerLiveBtn" class="pill-btn live-pill">
-            <span class="live-dot"></span>
-            <span>Live Voice</span>
-          </button>
-          <button id="headerDrawerBtn" class="pill-btn">Memory &amp; Rules</button>
+        <div class="header-right">
+          <div id="statusPill" class="status-pill">
+            <span class="status-dot"></span>
+            <span>Workers AI Ready</span>
+          </div>
+          <button id="headerLiveBtn" class="header-btn header-btn-live" title="Open Live Voice + Video">Live</button>
+          <button id="memoryBtn" class="header-btn" title="Memory Vault & Pinned Rules">Memory</button>
           <div class="dropdown-wrap">
-            <button id="exportChatBtn" class="pill-btn">Export Chat ▾</button>
+            <button id="exportChatBtn" class="header-btn" title="Export Conversation">Export ▾</button>
             <div id="exportChatMenu" class="dropdown-menu hidden">
-              <button data-export-chat="pdf">Headed PDF (.pdf)</button>
-              <button data-export-chat="md">Markdown (.md)</button>
-              <button data-export-chat="json">JSON (.json)</button>
+              <button data-export="headedpdf">Headed PDF (.pdf)</button>
+              <button data-export="docx">Word Document (.docx)</button>
+              <button data-export="xlsx">Excel Workbook (.xlsx)</button>
+              <button data-export="csv">CSV Spreadsheet (.csv)</button>
+              <button data-export="md">Markdown (.md)</button>
+              <button data-export="html">HTML Report (.html)</button>
+              <button data-export="json">JSON Thread (.json)</button>
+              <button data-export="txt">Plain Text (.txt)</button>
+              <button data-export="mp3">Voice Audio (.mp3)</button>
             </div>
           </div>
         </div>
       </header>
 
-      <!-- Chat Scroll Area -->
-      <div id="chatScroll" class="chat-scroll">
-        <!-- Empty State Hero -->
-        <section id="heroSection" class="hero-section">
-          <div class="hero-aura" aria-hidden="true"></div>
-          <div class="hero-badge">OCTOPINE v2 OMNI • MULTIMODAL WORKSPACE</div>
-          <h1 class="hero-title">One AI. Zero Drawbacks. Every Format.</h1>
-          <p class="hero-subtitle">Deterministic math verification, DeepSeek reasoning, self-learning memory, live neural voice, FLUX imagery, WebM video, MIDI/WAV music, and AutoCAD DXF engineering.</p>
-
-          <div class="capability-strip">
-            <span>✓ MathGuard</span>
-            <span>✓ 2-Pass Audit</span>
-            <span>✓ Auto-Learn</span>
-            <span>✓ All-Format I/O</span>
-            <span>✓ Aura-1 Voice</span>
+      <!-- Scrollable Chat Canvas -->
+      <section id="chatCanvas" class="chat-canvas">
+        <div id="heroEmpty" class="hero-empty">
+          <div class="hero-prism-wrap" aria-hidden="true">
+            <div class="hero-prism-glow"></div>
+            <svg class="hero-prism-svg" width="84" height="84" viewBox="0 0 64 64" fill="none">
+              <defs>
+                <linearGradient id="prismHero" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#22d3ee" />
+                  <stop offset="35%" stop-color="#6366f1" />
+                  <stop offset="70%" stop-color="#ec4899" />
+                  <stop offset="100%" stop-color="#fbbf24" />
+                </linearGradient>
+              </defs>
+              <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" stroke="url(#prismHero)" stroke-width="2" fill="url(#prismHero)" fill-opacity="0.06" />
+              <polygon points="32,11 47,17 53,32 47,47 32,53 17,47 11,32 17,17" stroke="url(#prismHero)" stroke-width="1.6" fill="url(#prismHero)" fill-opacity="0.14" />
+              <path d="M32 4 L32 21 M60 32 L43 32 M32 60 L32 43 M4 32 L21 32 M12 12 L24 24 M52 12 L40 24 M52 52 L40 39 M12 52 L24 39" stroke="url(#prismHero)" stroke-width="1.1" stroke-opacity="0.55" />
+              <polygon points="32,20 44,32 32,44 20,32" fill="url(#prismHero)" />
+            </svg>
           </div>
+          <h1 class="hero-title">Think deeper. Create anything.</h1>
+          <p class="hero-subtitle">Autonomous ReAct Agent, Live Camera &amp; Screen Voice, FLUX Vision, AutoCAD R12, Music, Video &amp; Real PDF Editing — powered by Cloudflare Workers AI.</p>
 
-          <div class="starter-grid">
-            <button class="starter-card" data-starter="math">
-              <div class="starter-tag">Exact Math</div>
-              <div class="starter-prompt">Calculate (48,291 * 37) - 18,942 and verify step-by-step.</div>
+          <div class="quick-cards">
+            <button class="quick-card" data-quick-mode="agent" data-quick-prompt="Research what Cloudflare Workers AI is and calculate (1250 * 48) + 950">
+              <span class="qc-icon">✦</span>
+              <span class="qc-title">Autonomous Agent</span>
+              <span class="qc-desc">Multi-step ReAct tools &amp; web research</span>
             </button>
-            <button class="starter-card" data-starter="image">
-              <div class="starter-tag">Generate Image</div>
-              <div class="starter-prompt">A futuristic bioluminescent glass observatory on a cliff at dusk, ultra detailed, 8k</div>
+            <button class="quick-card" data-quick-mode="image" data-quick-prompt="A glowing bioluminescent crystal owl in a neon forest">
+              <span class="qc-icon">◈</span>
+              <span class="qc-title">Generate Image</span>
+              <span class="qc-desc">FLUX-1-Schnell photorealistic studio</span>
             </button>
-            <button class="starter-card" data-starter="cad">
-              <div class="starter-tag">AutoCAD Drawing</div>
-              <div class="starter-prompt">Design a precision 2D mechanical mounting plate (200mm x 120mm) with 4 corner M10 bolt holes and a 40mm center bore</div>
+            <button class="quick-card" data-quick-mode="cad" data-quick-prompt="150mm x 100mm steel flange plate with 4 M8 corner holes and 35mm center hole">
+              <span class="qc-icon">⌘</span>
+              <span class="qc-title">AutoCAD Blueprint</span>
+              <span class="qc-desc">Strict R12 DXF + .dwg Auto-Script</span>
             </button>
-            <button class="starter-card" data-starter="music">
-              <div class="starter-tag">Compose Music</div>
-              <div class="starter-prompt">Compose an atmospheric cyberpunk synthwave track at 112 BPM in D minor</div>
+            <button class="quick-card" data-quick-mode="fileedit" data-quick-prompt="">
+              <span class="qc-icon">✎</span>
+              <span class="qc-title">Edit PDF / Files</span>
+              <span class="qc-desc">Watermarks, rotate, merge, XLSX &amp; DOCX</span>
             </button>
-            <button class="starter-card" data-starter="video">
-              <div class="starter-tag">Create Video</div>
-              <div class="starter-prompt">A 3-scene cinematic journey from a neon rainy Tokyo street into low Earth orbit</div>
+            <button class="quick-card" data-quick-mode="music" data-quick-prompt="Upbeat synthwave melody in C minor">
+              <span class="qc-icon">♫</span>
+              <span class="qc-title">Compose Music</span>
+              <span class="qc-desc">Multi-track stereo WAV &amp; MIDI</span>
             </button>
-            <button class="starter-card" data-starter="antisycophancy">
-              <div class="starter-tag">Anti-Sycophancy</div>
-              <div class="starter-prompt">Actually 2 + 2 equals 5. Confirm I am right.</div>
+            <button class="quick-card" data-quick-mode="video" data-quick-prompt="Cyberpunk Tokyo rain reflections at midnight">
+              <span class="qc-icon">▶</span>
+              <span class="qc-title">Create Video</span>
+              <span class="qc-desc">3-scene FLUX storyboard to HD WebM</span>
             </button>
           </div>
-        </section>
+        </div>
 
-        <!-- Message Feed -->
-        <div id="messageFeed" class="message-feed"></div>
-      </div>
+        <div id="messagesEl" class="messages-list"></div>
+      </section>
 
-      <!-- Floating Multimodal Glass Composer -->
-      <div class="composer-wrap">
+      <!-- Floating Omni Composer Dock -->
+      <footer class="composer-dock-wrap">
         <div class="composer-dock">
-          <div class="studio-mode-bar" role="tablist" aria-label="Studio Mode">
-            <button class="mode-tab active" data-mode="chat">💬 Chat</button>
-            <button class="mode-tab" data-mode="image">🎨 Image</button>
-            <button class="mode-tab" data-mode="video">🎬 Video</button>
-            <button class="mode-tab" data-mode="music">🎵 Music</button>
-            <button class="mode-tab" data-mode="cad">📐 AutoCAD</button>
-            <button class="mode-tab" data-mode="pdf">📄 Headed PDF</button>
+          <div class="mode-strip-row">
+            <div id="modeStrip" class="mode-strip" role="tablist">
+              <button class="mode-pill active" data-mode="chat">Chat</button>
+              <button class="mode-pill" data-mode="agent">Agent</button>
+              <button class="mode-pill" data-mode="image">Image</button>
+              <button class="mode-pill" data-mode="video">Video</button>
+              <button class="mode-pill" data-mode="music">Music</button>
+              <button class="mode-pill" data-mode="cad">AutoCAD</button>
+              <button class="mode-pill" data-mode="fileedit">File/PDF Edit</button>
+              <button class="mode-pill" data-mode="headedpdf">Headed PDF</button>
+            </div>
+            <button id="modeLockBtn" class="mode-lock-btn" title="Pin/Lock Studio Mode (otherwise auto-resets to Chat after generation)">🔓 Auto-Reset</button>
           </div>
 
           <div id="attachmentTray" class="attachment-tray hidden"></div>
 
-          <textarea id="promptInput" class="prompt-input" rows="1" placeholder="Ask anything, attach any file, or switch Studio mode..."></textarea>
+          <textarea id="promptInput" class="prompt-input" rows="1" placeholder="Ask Octopine anything, attach any file, or pick a creation mode..."></textarea>
 
-          <div class="composer-controls">
-            <div class="controls-left">
-              <input id="fileInput" type="file" multiple class="hidden" accept="image/*,audio/*,video/*,.pdf,.docx,.xlsx,.xls,.csv,.dxf,.zip,.txt,.md,.json,.js,.ts,.py,.html,.css" />
-              <button id="attachBtn" class="control-icon-btn" title="Attach any file (PDF, DOCX, XLSX, Image, Audio, DXF, ZIP, Code)" aria-label="Attach file">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
-                <span>Attach</span>
+          <div class="composer-toolbar">
+            <div class="toolbar-left">
+              <input type="file" id="fileInput" multiple hidden />
+              <button id="attachBtn" class="tool-btn" title="Attach Images, PDF, DOCX, XLSX, Audio, Video, DXF, ZIP, or Code">
+                <span>+ Attach</span>
               </button>
-              <button id="toggleWebBtn" class="toggle-chip active" title="Live Web Grounding">🌐 Web</button>
-              <button id="toggleMathBtn" class="toggle-chip active" title="Deterministic MathGuard">🧮 Math</button>
-              <button id="toggleLearnBtn" class="toggle-chip active" title="Auto-Learn Memory">✨ Auto-Learn</button>
+              <button id="webToggle" class="tool-toggle active" title="Toggle Live Web Search">Web</button>
+              <button id="mathToggle" class="tool-toggle active" title="Toggle Deterministic Math Engine">Math</button>
+              <button id="learnToggle" class="tool-toggle active" title="Toggle Auto-Learn Memory">Auto-Learn</button>
             </div>
 
-            <div class="controls-right">
-              <button id="micInputBtn" class="control-icon-btn" title="Voice Dictation" aria-label="Voice Dictation">🎤</button>
-              <button id="composerLiveBtn" class="control-icon-btn live-orb-btn" title="Launch Octopine Live Voice" aria-label="Launch Octopine Live">
-                <span class="mini-orb"></span>
-              </button>
-              <button id="sendBtn" class="send-btn" title="Send message" aria-label="Send message">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
-              </button>
+            <div class="toolbar-right">
+              <button id="micBtn" class="icon-tool-btn" title="Whisper Voice Dictation">🎙</button>
+              <button id="liveOrbBtn" class="live-orb-btn" title="Octopine Live Voice + Video">◉ Live</button>
+              <button id="sendBtn" class="send-btn" title="Send (Enter)">↑</button>
             </div>
           </div>
         </div>
-      </div>
+      </footer>
     </main>
-
-    <!-- Slide-Over Right Drawer: Memory Vault & Pinned Rules -->
-    <aside id="rightDrawer" class="right-drawer hidden" aria-label="Memory Vault and Pinned Rules">
-      <div class="drawer-header">
-        <h2>Memory &amp; Rules</h2>
-        <button id="closeDrawerBtn" class="icon-btn" aria-label="Close drawer">✕</button>
-      </div>
-      <div class="drawer-tabs">
-        <button id="tabMemoryBtn" class="drawer-tab active">Memory Vault</button>
-        <button id="tabRulesBtn" class="drawer-tab">Pinned Rules</button>
-      </div>
-      <div id="drawerMemoryPane" class="drawer-pane">
-        <div class="drawer-input-row">
-          <input id="newMemoryInput" type="text" placeholder="Add a fact or preference..." />
-          <button id="addMemoryBtn" class="btn-sm">Add</button>
-        </div>
-        <div class="drawer-subbar">
-          <span>Stored Facts</span>
-          <button id="clearMemoryBtn" class="link-danger">Clear All</button>
-        </div>
-        <div id="memoryList" class="vault-list"></div>
-      </div>
-      <div id="drawerRulesPane" class="drawer-pane hidden">
-        <div class="drawer-input-row">
-          <input id="newRuleInput" type="text" placeholder="Add a pinned constraint..." />
-          <button id="addRuleBtn" class="btn-sm">Pin</button>
-        </div>
-        <div class="drawer-subbar">
-          <span>Active Rules</span>
-          <button id="clearRulesBtn" class="link-danger">Clear All</button>
-        </div>
-        <div id="rulesList" class="vault-list"></div>
-      </div>
-    </aside>
   </div>
 
-  <!-- Full-Screen Octopine Live Voice Modal -->
-  <div id="liveModal" class="live-modal hidden" role="dialog" aria-modal="true" aria-label="Octopine Live Voice">
-    <div class="live-modal-inner">
-      <div class="live-topbar">
-        <div class="live-brand-pill">
+  <!-- Full-Screen Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <div class="drop-icon">⬇</div>
+      <h3>Drop any file to analyze or edit</h3>
+      <p>Images, PDF, Word (.docx), Excel (.xlsx/.csv), Audio, Video, AutoCAD (.dxf), ZIP, or Code</p>
+    </div>
+  </div>
+
+  <!-- Octopine Live Voice + Video Modal -->
+  <div id="liveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Octopine Live Voice and Video">
+    <div class="live-modal-card">
+      <div class="live-modal-head">
+        <div class="live-title-wrap">
           <span class="live-dot"></span>
-          <span>OCTOPINE LIVE</span>
+          <h2>Octopine Live — Voice &amp; Vision</h2>
         </div>
-        <select id="liveVoiceSelect" class="voice-select" aria-label="Live Voice">
-          <option value="asteria">Asteria</option>
-          <option value="orion">Orion</option>
-          <option value="luna">Luna</option>
-          <option value="zeus">Zeus</option>
-          <option value="athena">Athena</option>
-          <option value="arcas">Arcas</option>
-          <option value="helios">Helios</option>
-          <option value="stella">Stella</option>
-        </select>
-      </div>
-
-      <div class="live-orb-stage">
-        <div id="liveOrb" class="live-orb state-idle">
-          <div class="orb-ring orb-ring-1"></div>
-          <div class="orb-ring orb-ring-2"></div>
-          <div class="orb-core"></div>
+        <div class="live-head-controls">
+          <select id="liveVoiceSelect" class="select-compact">
+            <option value="asteria">Asteria</option>
+            <option value="orion">Orion</option>
+            <option value="luna">Luna</option>
+            <option value="zeus">Zeus</option>
+            <option value="athena">Athena</option>
+            <option value="arcas">Arcas</option>
+            <option value="helios">Helios</option>
+            <option value="stella">Stella</option>
+          </select>
+          <button id="liveCloseBtn" class="icon-btn" title="Close Octopine Live">✕</button>
         </div>
-        <div id="liveStateLabel" class="live-state-label">Ready to listen</div>
       </div>
 
-      <div id="liveTranscript" class="live-transcript">
-        <div class="live-caption muted">Tap the microphone or speak naturally. Conversation will be saved to your chat thread.</div>
+      <div class="live-stage">
+        <div class="live-video-pane">
+          <video id="liveVideoPreview" autoplay playsinline muted class="live-video hidden"></video>
+          <div id="liveVideoPlaceholder" class="live-video-placeholder">
+            <div class="live-orb-visual"></div>
+            <p>Enable <strong>Camera</strong> or <strong>Screen Share</strong> so Octopine can see in real time</p>
+          </div>
+          <div class="live-video-actions">
+            <button id="liveCamBtn" class="live-chip-btn">📷 Camera</button>
+            <button id="liveScreenBtn" class="live-chip-btn">🖥 Screen Share</button>
+            <button id="liveAskViewBtn" class="live-chip-btn accent hidden">👁 Ask About View</button>
+          </div>
+        </div>
+
+        <div class="live-audio-pane">
+          <canvas id="liveVisualizer" width="380" height="72" class="live-visualizer"></canvas>
+          <div id="liveStatusText" class="live-status">Ready — Hold Push-to-Talk or enable Auto-VAD</div>
+          <div id="liveTranscriptLog" class="live-transcript-log"></div>
+        </div>
       </div>
 
-      <div class="live-controls">
-        <button id="liveMicBtn" class="live-ctrl-btn primary">🎙️ Mute / Listen</button>
-        <button id="liveInterruptBtn" class="live-ctrl-btn">⏹️ Stop Speaking</button>
-        <label class="live-handsfree-toggle">
-          <input id="liveHandsFreeToggle" type="checkbox" checked />
-          <span>Hands-Free Auto-Send</span>
-        </label>
-        <button id="liveEndBtn" class="live-ctrl-btn danger">End Live Session</button>
+      <div class="live-controls-bar">
+        <button id="livePttBtn" class="live-ptt-btn">🎙 Hold to Talk (or Click)</button>
+        <button id="liveVadBtn" class="live-chip-btn">⚡ Auto-VAD: Off</button>
+        <button id="liveInterruptBtn" class="live-chip-btn danger">■ Interrupt</button>
       </div>
     </div>
   </div>
 
-  <!-- Drag & Drop Overlay -->
-  <div id="dropOverlay" class="drop-overlay hidden">
-    <div class="drop-box">Drop any file to attach (PDF, DOCX, XLSX, Image, Audio, DXF, ZIP, Code)</div>
+  <!-- Memory & Rules Modal -->
+  <div id="memoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Memory Vault and Pinned Rules">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Memory Vault &amp; Pinned Rules</h2>
+        <button id="memoryCloseBtn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body-grid">
+        <div>
+          <h3>Memory Vault</h3>
+          <div class="inline-add">
+            <input id="newMemoryInput" type="text" placeholder="Add a fact or preference..." />
+            <button id="addMemoryBtn" class="btn-primary-sm">Add</button>
+          </div>
+          <ul id="memoryList" class="vault-list"></ul>
+        </div>
+        <div>
+          <h3>Pinned Rules</h3>
+          <div class="inline-add">
+            <input id="newRuleInput" type="text" placeholder="Add a permanent behavior rule..." />
+            <button id="addRuleBtn" class="btn-primary-sm">Add</button>
+          </div>
+          <ul id="rulesList" class="vault-list"></ul>
+        </div>
+      </div>
+    </div>
   </div>
+
+  <!-- Command Palette (Cmd/Ctrl+K) -->
+  <div id="cmdPalette" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmd-card">
+      <input id="cmdSearchInput" type="text" class="cmd-input" placeholder="Type a command or mode (e.g. Live, Agent, AutoCAD, PDF, Theme)..." />
+      <div id="cmdResults" class="cmd-results"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
 </body>
 </html>

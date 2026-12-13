@@ -1,884 +1,1011 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const STORAGE_KEYS = {
-    THREADS: "octopine_threads_v2",
-    ACTIVE_ID: "octopine_active_thread_v2",
-    MEMORY: "octopine_memory_v2",
-    RULES: "octopine_rules_v2",
-    THEME: "octopine_theme_v2",
-    MODEL: "octopine_model_v2"
+  "use strict";
+
+  const KEYS = {
+    THREADS: "octopine_v2_threads",
+    ACTIVE_ID: "octopine_v2_active_id",
+    MEMORY: "octopine_v2_memory",
+    RULES: "octopine_v2_rules",
+    THEME: "octopine_v2_theme",
+    THINKING: "octopine_v2_thinking",
+    VOICE: "octopine_v2_voice",
+    AUTOSPEAK: "octopine_v2_autospeak"
   };
 
+  function loadJson(k, fb) {
+    try {
+      const v = localStorage.getItem(k);
+      return v ? JSON.parse(v) : fb;
+    } catch (_) {
+      return fb;
+    }
+  }
+
+  function saveJson(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (_) {}
+  }
+
   const state = {
-    threads: loadJson(STORAGE_KEYS.THREADS, []),
-    activeThreadId: localStorage.getItem(STORAGE_KEYS.ACTIVE_ID) || null,
-    memory: loadJson(STORAGE_KEYS.MEMORY, []),
-    pinnedRules: loadJson(STORAGE_KEYS.RULES, []),
-    theme: localStorage.getItem(STORAGE_KEYS.THEME) || "dark",
-    modelMode: localStorage.getItem(STORAGE_KEYS.MODEL) || "pro",
-    options: {
-      liveWeb: true,
-      mathGuard: true,
-      deepVerify: true
-    },
+    threads: loadJson(KEYS.THREADS, []),
+    activeThreadId: localStorage.getItem(KEYS.ACTIVE_ID) || null,
+    memory: loadJson(KEYS.MEMORY, []),
+    pinnedRules: loadJson(KEYS.RULES, []),
+    theme: localStorage.getItem(KEYS.THEME) || "dark",
+    thinkingLevel: localStorage.getItem(KEYS.THINKING) || "balanced",
+    voice: localStorage.getItem(KEYS.VOICE) || "asteria",
+    autoSpeak: localStorage.getItem(KEYS.AUTOSPEAK) === "true",
+    studioMode: "chat",
+    options: { liveWeb: true, mathGuard: true, autoLearn: true },
+    attachments: [],
     isGenerating: false,
     abortController: null
   };
 
+  const $ = (id) => document.getElementById(id);
   const el = {
-    appShell: document.getElementById("appShell"),
-    sidebarCollapseBtn: document.getElementById("sidebarCollapseBtn"),
-    sidebarOpenBtn: document.getElementById("sidebarOpenBtn"),
-    newChatBtn: document.getElementById("newChatBtn"),
-    chatHistoryList: document.getElementById("chatHistoryList"),
-    openMemoryBtn: document.getElementById("openMemoryBtn"),
-    openRulesBtn: document.getElementById("openRulesBtn"),
-    memoryCountBadge: document.getElementById("memoryCountBadge"),
-    rulesCountBadge: document.getElementById("rulesCountBadge"),
-    themeToggleBtn: document.getElementById("themeToggleBtn"),
-    themeLabel: document.getElementById("themeLabel"),
-    modelPillPro: document.getElementById("modelPillPro"),
-    modelPillFast: document.getElementById("modelPillFast"),
-    healthDot: document.getElementById("healthDot"),
-    healthLabel: document.getElementById("healthLabel"),
-    openDrawerBtn: document.getElementById("openDrawerBtn"),
-    exportMdBtn: document.getElementById("exportMdBtn"),
-    chatScrollArea: document.getElementById("chatScrollArea"),
-    emptyHero: document.getElementById("emptyHero"),
-    messageFeed: document.getElementById("messageFeed"),
-    composerForm: document.getElementById("composerForm"),
-    composerInput: document.getElementById("composerInput"),
-    toggleWeb: document.getElementById("toggleWeb"),
-    toggleMath: document.getElementById("toggleMath"),
-    toggleVerify: document.getElementById("toggleVerify"),
-    sendBtn: document.getElementById("sendBtn"),
-    drawerBackdrop: document.getElementById("drawerBackdrop"),
-    vaultDrawer: document.getElementById("vaultDrawer"),
-    closeDrawerBtn: document.getElementById("closeDrawerBtn"),
-    tabMemoryBtn: document.getElementById("tabMemoryBtn"),
-    tabRulesBtn: document.getElementById("tabRulesBtn"),
-    memoryTabPanel: document.getElementById("memoryTabPanel"),
-    rulesTabPanel: document.getElementById("rulesTabPanel"),
-    memoryInput: document.getElementById("memoryInput"),
-    addMemoryBtn: document.getElementById("addMemoryBtn"),
-    memoryList: document.getElementById("memoryList"),
-    ruleInput: document.getElementById("ruleInput"),
-    addRuleBtn: document.getElementById("addRuleBtn"),
-    rulesList: document.getElementById("rulesList")
+    sidebar: $("sidebar"),
+    sidebarCollapseBtn: $("sidebarCollapseBtn"),
+    sidebarOpenBtn: $("sidebarOpenBtn"),
+    newChatBtn: $("newChatBtn"),
+    sidebarLiveBtn: $("sidebarLiveBtn"),
+    headerLiveBtn: $("headerLiveBtn"),
+    composerLiveBtn: $("composerLiveBtn"),
+    threadList: $("threadList"),
+    memoryCountBadge: $("memoryCountBadge"),
+    rulesCountBadge: $("rulesCountBadge"),
+    openMemoryBtn: $("openMemoryBtn"),
+    openRulesBtn: $("openRulesBtn"),
+    headerDrawerBtn: $("headerDrawerBtn"),
+    voiceSelect: $("voiceSelect"),
+    autoSpeakToggle: $("autoSpeakToggle"),
+    themeToggleBtn: $("themeToggleBtn"),
+    themeLabel: $("themeLabel"),
+    themeIcon: $("themeIcon"),
+    statusText: $("statusText"),
+    exportChatBtn: $("exportChatBtn"),
+    exportChatMenu: $("exportChatMenu"),
+    heroSection: $("heroSection"),
+    messageFeed: $("messageFeed"),
+    chatScroll: $("chatScroll"),
+    attachmentTray: $("attachmentTray"),
+    promptInput: $("promptInput"),
+    fileInput: $("fileInput"),
+    attachBtn: $("attachBtn"),
+    toggleWebBtn: $("toggleWebBtn"),
+    toggleMathBtn: $("toggleMathBtn"),
+    toggleLearnBtn: $("toggleLearnBtn"),
+    micInputBtn: $("micInputBtn"),
+    sendBtn: $("sendBtn"),
+    rightDrawer: $("rightDrawer"),
+    closeDrawerBtn: $("closeDrawerBtn"),
+    tabMemoryBtn: $("tabMemoryBtn"),
+    tabRulesBtn: $("tabRulesBtn"),
+    drawerMemoryPane: $("drawerMemoryPane"),
+    drawerRulesPane: $("drawerRulesPane"),
+    newMemoryInput: $("newMemoryInput"),
+    addMemoryBtn: $("addMemoryBtn"),
+    clearMemoryBtn: $("clearMemoryBtn"),
+    memoryList: $("memoryList"),
+    newRuleInput: $("newRuleInput"),
+    addRuleBtn: $("addRuleBtn"),
+    clearRulesBtn: $("clearRulesBtn"),
+    rulesList: $("rulesList"),
+    liveModal: $("liveModal"),
+    liveVoiceSelect: $("liveVoiceSelect"),
+    liveOrb: $("liveOrb"),
+    liveStateLabel: $("liveStateLabel"),
+    liveTranscript: $("liveTranscript"),
+    liveMicBtn: $("liveMicBtn"),
+    liveInterruptBtn: $("liveInterruptBtn"),
+    liveHandsFreeToggle: $("liveHandsFreeToggle"),
+    liveEndBtn: $("liveEndBtn"),
+    dropOverlay: $("dropOverlay")
   };
-
-  function loadJson(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEYS.THREADS, JSON.stringify(state.threads));
-      if (state.activeThreadId) {
-        localStorage.setItem(STORAGE_KEYS.ACTIVE_ID, state.activeThreadId);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.ACTIVE_ID);
-      }
-      localStorage.setItem(STORAGE_KEYS.MEMORY, JSON.stringify(state.memory));
-      localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(state.pinnedRules));
-      localStorage.setItem(STORAGE_KEYS.THEME, state.theme);
-      localStorage.setItem(STORAGE_KEYS.MODEL, state.modelMode);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
 
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+      .replace(/"/g, "&quot;");
   }
 
-  function formatInlineMarkdown(text) {
-    let out = text;
-    out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    out = out.replace(
-      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-    );
-    return out;
+  function formatInline(text) {
+    let s = escapeHtml(text);
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return s;
   }
 
-  function renderMarkdown(rawText) {
-    const escaped = escapeHtml(rawText);
+  // FIXED MARKDOWN RENDERER: Groups consecutive ordered & unordered list items into a single <ol> or <ul>
+  function renderMarkdown(rawMd) {
+    const text = String(rawMd || "").replace(/\r\n/g, "\n");
     const codeBlocks = [];
-    const withPlaceholders = escaped.replace(
-      /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g,
-      (_, lang, code) => {
-        const idx = codeBlocks.length;
-        const safeLang = lang || "text";
-        codeBlocks.push(
-          `<div class="code-block-wrap"><div class="code-block-header"><span>${safeLang}</span><button type="button" class="code-copy-btn" data-copy-code="${idx}">Copy</button></div><pre><code data-code-idx="${idx}">${code}</code></pre></div>`
-        );
-        return `@@CODEBLOCK_${idx}@@`;
-      }
-    );
+    const withPlaceholders = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeBlocks.length;
+      codeBlocks.push({ lang: lang || "text", code: code.replace(/\n$/, "") });
+      return `\n@@CODEBLOCK_${idx}@@\n`;
+    });
 
     const lines = withPlaceholders.split("\n");
     const htmlParts = [];
-    let inUl = false;
-    let inOl = false;
-    let inTable = false;
+    let i = 0;
 
-    const closeLists = () => {
-      if (inUl) {
-        htmlParts.push("</ul>");
-        inUl = false;
-      }
-      if (inOl) {
-        htmlParts.push("</ol>");
-        inOl = false;
-      }
-      if (inTable) {
-        htmlParts.push("</tbody></table>");
-        inTable = false;
-      }
-    };
-
-    for (let i = 0; i < lines.length; i++) {
+    while (i < lines.length) {
       const line = lines[i];
       const trimmed = line.trim();
 
       if (!trimmed) {
-        closeLists();
+        i++;
         continue;
       }
 
-      if (/^@@CODEBLOCK_\d+@@$/.test(trimmed)) {
-        closeLists();
-        htmlParts.push(trimmed);
-        continue;
-      }
-
-      if (trimmed.startsWith("### ")) {
-        closeLists();
-        htmlParts.push(`<h3>${formatInlineMarkdown(trimmed.slice(4))}</h3>`);
-        continue;
-      }
-      if (trimmed.startsWith("## ")) {
-        closeLists();
-        htmlParts.push(`<h2>${formatInlineMarkdown(trimmed.slice(3))}</h2>`);
-        continue;
-      }
-      if (trimmed.startsWith("# ")) {
-        closeLists();
-        htmlParts.push(`<h1>${formatInlineMarkdown(trimmed.slice(2))}</h1>`);
-        continue;
-      }
-
-      if (trimmed.startsWith("&gt; ")) {
-        closeLists();
+      const cbMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
+      if (cbMatch) {
+        const blk = codeBlocks[Number(cbMatch[1])];
+        const safeCode = escapeHtml(blk.code);
         htmlParts.push(
-          `<blockquote>${formatInlineMarkdown(trimmed.slice(5))}</blockquote>`
+          `<div class="code-block-wrap"><div class="code-block-hdr"><span>${escapeHtml(blk.lang)}</span><button class="code-copy-btn" data-copy-code="1">Copy</button></div><pre><code>${safeCode}</code></pre></div>`
         );
+        i++;
         continue;
       }
 
-      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
-        const cells = trimmed
-          .slice(1, -1)
-          .split("|")
-          .map((c) => c.trim());
-        const isSeparator = cells.every((c) => /^[-:]+$/.test(c));
-        if (isSeparator) continue;
-        if (!inTable) {
-          closeLists();
-          htmlParts.push("<table><thead><tr>");
-          cells.forEach((c) =>
-            htmlParts.push(`<th>${formatInlineMarkdown(c)}</th>`)
-          );
-          htmlParts.push("</tr></thead><tbody>");
-          inTable = true;
-        } else {
-          htmlParts.push("<tr>");
-          cells.forEach((c) =>
-            htmlParts.push(`<td>${formatInlineMarkdown(c)}</td>`)
-          );
-          htmlParts.push("</tr>");
-        }
+      // Headings
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        const lvl = hMatch[1].length;
+        htmlParts.push(`<h${lvl}>${formatInline(hMatch[2])}</h${lvl}>`);
+        i++;
         continue;
       }
 
-      const ulMatch = trimmed.match(/^[-*]\s+(.*)$/);
-      if (ulMatch) {
-        if (inOl) {
-          htmlParts.push("</ol>");
-          inOl = false;
+      // Blockquote
+      if (trimmed.startsWith("> ")) {
+        const bqLines = [];
+        while (i < lines.length && lines[i].trim().startsWith("> ")) {
+          bqLines.push(formatInline(lines[i].trim().slice(2)));
+          i++;
         }
-        if (inTable) {
-          htmlParts.push("</tbody></table>");
-          inTable = false;
-        }
-        if (!inUl) {
-          htmlParts.push("<ul>");
-          inUl = true;
-        }
-        htmlParts.push(`<li>${formatInlineMarkdown(ulMatch[1])}</li>`);
+        htmlParts.push(`<blockquote>${bqLines.join("<br/>")}</blockquote>`);
         continue;
       }
 
-      const olMatch = trimmed.match(/^\d+\.\s+(.*)$/);
-      if (olMatch) {
-        if (inUl) {
-          htmlParts.push("</ul>");
-          inUl = false;
+      // Ordered List — Group ALL consecutive "1. ", "2. ", etc. into ONE <ol>
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length) {
+          const t = lines[i].trim();
+          const m = t.match(/^\d+\.\s+(.+)$/);
+          if (!m) break;
+          items.push(`<li>${formatInline(m[1])}</li>`);
+          i++;
         }
-        if (inTable) {
-          htmlParts.push("</tbody></table>");
-          inTable = false;
-        }
-        if (!inOl) {
-          htmlParts.push("<ol>");
-          inOl = true;
-        }
-        htmlParts.push(`<li>${formatInlineMarkdown(olMatch[1])}</li>`);
+        htmlParts.push(`<ol>${items.join("")}</ol>`);
         continue;
       }
 
-      closeLists();
-      htmlParts.push(`<p>${formatInlineMarkdown(trimmed)}</p>`);
+      // Unordered List — Group ALL consecutive "- " or "* " into ONE <ul>
+      if (/^[-*+]\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length) {
+          const t = lines[i].trim();
+          const m = t.match(/^[-*+]\s+(.+)$/);
+          if (!m) break;
+          items.push(`<li>${formatInline(m[1])}</li>`);
+          i++;
+        }
+        htmlParts.push(`<ul>${items.join("")}</ul>`);
+        continue;
+      }
+
+      // Markdown Table
+      if (trimmed.startsWith("|") && trimmed.endsWith("|") && i + 1 < lines.length && /^\|[\s:|-]+\|$/.test(lines[i + 1].trim())) {
+        const headerCells = trimmed.slice(1, -1).split("|").map((c) => `<th>${formatInline(c.trim())}</th>`).join("");
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
+          const cells = lines[i].trim().slice(1, -1).split("|").map((c) => `<td>${formatInline(c.trim())}</td>`).join("");
+          bodyRows.push(`<tr>${cells}</tr>`);
+          i++;
+        }
+        htmlParts.push(`<div class="md-table-wrap"><table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows.join("")}</tbody></table></div>`);
+        continue;
+      }
+
+      // Paragraph
+      const pLines = [];
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        if (!t || /^@@CODEBLOCK_\d+@@$/.test(t) || /^#{1,4}\s+/.test(t) || t.startsWith("> ") || /^\d+\.\s+/.test(t) || /^[-*+]\s+/.test(t) || (t.startsWith("|") && t.endsWith("|"))) {
+          break;
+        }
+        pLines.push(formatInline(t));
+        i++;
+      }
+      if (pLines.length) {
+        htmlParts.push(`<p>${pLines.join("<br/>")}</p>`);
+      }
     }
 
-    closeLists();
-    let finalHtml = htmlParts.join("\n");
-    codeBlocks.forEach((block, idx) => {
-      finalHtml = finalHtml.replace(`@@CODEBLOCK_${idx}@@`, block);
-    });
-    return finalHtml;
+    return htmlParts.join("\n");
   }
 
   function getActiveThread() {
-    return state.threads.find((t) => t.id === state.activeThreadId) || null;
+    let t = state.threads.find((x) => x.id === state.activeThreadId);
+    if (!t && state.threads.length > 0) {
+      t = state.threads[0];
+      state.activeThreadId = t.id;
+    }
+    return t || null;
   }
 
-  function ensureActiveThread(firstPrompt) {
-    let thread = getActiveThread();
-    if (!thread) {
-      thread = {
-        id: "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-        title: (firstPrompt || "New Chat").slice(0, 44),
-        messages: [],
-        updatedAt: Date.now()
-      };
-      state.threads.unshift(thread);
-      state.activeThreadId = thread.id;
-      saveState();
-    }
-    return thread;
+  function createNewThread() {
+    const id = "thr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    const t = { id, title: "New Chat", messages: [], createdAt: Date.now() };
+    state.threads.unshift(t);
+    state.activeThreadId = id;
+    saveThreads();
+    renderThreads();
+    renderMessages();
+    el.promptInput.focus();
+    return t;
   }
 
-  function applyTheme() {
-    document.documentElement.setAttribute("data-theme", state.theme);
-    if (el.themeLabel) {
-      el.themeLabel.textContent =
-        state.theme === "dark" ? "Light Mode" : "Dark Mode";
-    }
+  function saveThreads() {
+    // Strip huge transient blob URLs/dataUrls if needed, keep clean text
+    saveJson(KEYS.THREADS, state.threads.slice(0, 30));
+    if (state.activeThreadId) localStorage.setItem(KEYS.ACTIVE_ID, state.activeThreadId);
   }
 
-  function applyModelPills() {
-    if (el.modelPillPro) {
-      el.modelPillPro.classList.toggle("active", state.modelMode === "pro");
-    }
-    if (el.modelPillFast) {
-      el.modelPillFast.classList.toggle("active", state.modelMode === "fast");
-    }
-  }
-
-  function renderSidebarHistory() {
-    if (!el.chatHistoryList) return;
-    el.chatHistoryList.innerHTML = "";
-    if (state.threads.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "drawer-help";
-      empty.style.padding = "8px 6px";
-      empty.textContent = "No saved threads yet.";
-      el.chatHistoryList.appendChild(empty);
-      return;
-    }
-
-    state.threads.forEach((thread) => {
-      const item = document.createElement("div");
-      item.className =
-        "history-item" + (thread.id === state.activeThreadId ? " active" : "");
-
-      const titleSpan = document.createElement("span");
-      titleSpan.className = "history-title";
-      titleSpan.textContent = thread.title || "Untitled";
-      item.appendChild(titleSpan);
-
-      const delBtn = document.createElement("button");
-      delBtn.className = "history-delete";
-      delBtn.type = "button";
-      delBtn.title = "Delete thread";
-      delBtn.textContent = "×";
-      delBtn.addEventListener("click", (e) => {
+  function renderThreads() {
+    el.threadList.innerHTML = "";
+    state.threads.forEach((t) => {
+      const div = document.createElement("div");
+      div.className = "thread-item" + (t.id === state.activeThreadId ? " active" : "");
+      div.innerHTML = `<span class="thread-title">${escapeHtml(t.title || "New Chat")}</span><button class="thread-del" title="Delete thread">✕</button>`;
+      div.querySelector(".thread-title").addEventListener("click", () => {
+        state.activeThreadId = t.id;
+        saveThreads();
+        renderThreads();
+        renderMessages();
+      });
+      div.querySelector(".thread-del").addEventListener("click", (e) => {
         e.stopPropagation();
-        state.threads = state.threads.filter((t) => t.id !== thread.id);
-        if (state.activeThreadId === thread.id) {
-          state.activeThreadId = state.threads[0]?.id || null;
+        state.threads = state.threads.filter((x) => x.id !== t.id);
+        if (state.activeThreadId === t.id) {
+          state.activeThreadId = state.threads[0] ? state.threads[0].id : null;
         }
-        saveState();
-        renderSidebarHistory();
+        saveThreads();
+        renderThreads();
         renderMessages();
       });
-      item.appendChild(delBtn);
-
-      item.addEventListener("click", () => {
-        state.activeThreadId = thread.id;
-        saveState();
-        renderSidebarHistory();
-        renderMessages();
-        el.appShell?.classList.remove("sidebar-open");
-      });
-
-      el.chatHistoryList.appendChild(item);
+      el.threadList.appendChild(div);
     });
   }
 
-  function renderVaultLists() {
-    if (el.memoryCountBadge) {
-      el.memoryCountBadge.textContent = String(state.memory.length);
-    }
-    if (el.rulesCountBadge) {
-      el.rulesCountBadge.textContent = String(state.pinnedRules.length);
-    }
+  function renderVault() {
+    el.memoryCountBadge.textContent = String(state.memory.length);
+    el.rulesCountBadge.textContent = String(state.pinnedRules.length);
 
-    if (el.memoryList) {
-      el.memoryList.innerHTML = "";
-      state.memory.forEach((item, idx) => {
-        const li = document.createElement("li");
-        li.className = "drawer-list-item";
-        const span = document.createElement("span");
-        span.textContent = item;
-        const btn = document.createElement("button");
-        btn.className = "drawer-remove-btn";
-        btn.type = "button";
-        btn.textContent = "×";
-        btn.addEventListener("click", () => {
-          state.memory.splice(idx, 1);
-          saveState();
-          renderVaultLists();
-        });
-        li.append(span, btn);
-        el.memoryList.appendChild(li);
+    el.memoryList.innerHTML = "";
+    state.memory.forEach((m, idx) => {
+      const item = typeof m === "string" ? { text: m, source: "manual" } : m;
+      const row = document.createElement("div");
+      row.className = "vault-item";
+      row.innerHTML = `<div><span class="vault-tag ${item.source === "auto" ? "auto" : "manual"}">${item.source === "auto" ? "Auto-Learned" : "Manual"}</span><div>${escapeHtml(item.text)}</div></div><button class="thread-del" data-del-mem="${idx}">✕</button>`;
+      row.querySelector("button").addEventListener("click", () => {
+        state.memory.splice(idx, 1);
+        saveJson(KEYS.MEMORY, state.memory);
+        renderVault();
       });
-    }
+      el.memoryList.appendChild(row);
+    });
 
-    if (el.rulesList) {
-      el.rulesList.innerHTML = "";
-      state.pinnedRules.forEach((item, idx) => {
-        const li = document.createElement("li");
-        li.className = "drawer-list-item";
-        const span = document.createElement("span");
-        span.textContent = item;
-        const btn = document.createElement("button");
-        btn.className = "drawer-remove-btn";
-        btn.type = "button";
-        btn.textContent = "×";
-        btn.addEventListener("click", () => {
-          state.pinnedRules.splice(idx, 1);
-          saveState();
-          renderVaultLists();
-        });
-        li.append(span, btn);
-        el.rulesList.appendChild(li);
+    el.rulesList.innerHTML = "";
+    state.pinnedRules.forEach((r, idx) => {
+      const row = document.createElement("div");
+      row.className = "vault-item";
+      row.innerHTML = `<div>${escapeHtml(r)}</div><button class="thread-del" data-del-rule="${idx}">✕</button>`;
+      row.querySelector("button").addEventListener("click", () => {
+        state.pinnedRules.splice(idx, 1);
+        saveJson(KEYS.RULES, state.pinnedRules);
+        renderVault();
       });
+      el.rulesList.appendChild(row);
+    });
+  }
+
+  function renderArtifact(msg) {
+    const a = msg.artifact;
+    if (!a) return "";
+    if (a.type === "image") {
+      return `<div class="artifact-card">
+        <div class="artifact-header"><span>🎨 Generated Image (${escapeHtml(a.modelUsed || "FLUX")})</span></div>
+        <div class="artifact-body">
+          <img class="artifact-img" src="${a.imageUrl}" alt="Generated image" />
+          <div class="artifact-actions">
+            <a class="btn-sm" href="${a.imageUrl}" download="octopine-image.png">⬇ Download PNG</a>
+            <a class="btn-sm" href="${a.imageUrl}" target="_blank" rel="noopener">⤢ Fullscreen</a>
+          </div>
+        </div>
+      </div>`;
     }
+    if (a.type === "video") {
+      return `<div class="artifact-card">
+        <div class="artifact-header"><span>🎬 Video Studio — ${escapeHtml(a.title || "Cinema")}</span></div>
+        <div class="artifact-body">
+          <video class="artifact-video" controls src="${a.videoUrl}"></video>
+          <div class="artifact-actions">
+            <a class="btn-sm" href="${a.videoUrl}" download="octopine-video.webm">⬇ Download .webm</a>
+          </div>
+        </div>
+      </div>`;
+    }
+    if (a.type === "music") {
+      return `<div class="artifact-card">
+        <div class="artifact-header"><span>🎵 ${escapeHtml(a.title || "Composed Track")} • ${escapeHtml(a.bpm || 112)} BPM (${escapeHtml(a.key || "D")} ${escapeHtml(a.scale || "minor")})</span></div>
+        <div class="artifact-body">
+          <audio controls src="${a.wavUrl}" style="width:100%;"></audio>
+          <div class="artifact-actions">
+            <a class="btn-sm" href="${a.wavUrl}" download="octopine-music.wav">⬇ Download .wav</a>
+            <a class="btn-sm" href="${a.midiUrl}" download="octopine-music.mid">⬇ Download .mid</a>
+          </div>
+        </div>
+      </div>`;
+    }
+    if (a.type === "cad") {
+      const svgMarkup = window.OctopineStudio ? window.OctopineStudio.renderCadSvg(a.geometry) : "";
+      return `<div class="artifact-card">
+        <div class="artifact-header"><span>📐 AutoCAD Blueprint — ${escapeHtml(a.title || "CAD")} (${escapeHtml(a.units || "mm")})</span></div>
+        <div class="artifact-body">
+          ${svgMarkup}
+          <div class="artifact-actions">
+            <button class="btn-sm" data-download-dxf="1">⬇ Download .dxf</button>
+            <button class="btn-sm" data-download-svg="1">⬇ Download .svg</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    if (a.type === "pdf") {
+      return `<div class="artifact-card">
+        <div class="artifact-header"><span>📄 Headed PDF Ready</span></div>
+        <div class="artifact-body">
+          <div class="artifact-actions">
+            <button class="btn-sm" data-download-pdf="1">⬇ Download Headed .pdf</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    return "";
   }
 
   function renderMessages() {
     const thread = getActiveThread();
-    const messages = thread ? thread.messages : [];
-    if (el.emptyHero) {
-      el.emptyHero.classList.toggle("hidden", messages.length > 0);
-    }
-    if (!el.messageFeed) return;
+    const msgs = thread ? thread.messages : [];
+    el.heroSection.classList.toggle("hidden", msgs.length > 0);
     el.messageFeed.innerHTML = "";
 
-    messages.forEach((msg, index) => {
+    msgs.forEach((msg, idx) => {
       const row = document.createElement("div");
-      row.className = `message-row ${msg.role}`;
+      row.className = `msg-row ${msg.role}`;
 
       if (msg.role === "user") {
-        const bubble = document.createElement("div");
-        bubble.className = "user-bubble";
-        bubble.textContent = msg.content;
-        row.appendChild(bubble);
+        row.innerHTML = `<div class="msg-bubble-user">${escapeHtml(msg.content)}</div>`;
       } else {
-        const block = document.createElement("div");
-        block.className = "assistant-block";
+        const metaLeft = `${escapeHtml(msg.modelUsed || "Workers AI")} • ${escapeHtml(msg.thinkingLevel || state.thinkingLevel)}`;
+        const metaRight = msg.latencyMs ? `${(msg.latencyMs / 1000).toFixed(2)}s` : "";
+        const reasoningHtml = msg.reasoning
+          ? `<details class="accordion-box"><summary>🧠 Thinking / Reasoning Process</summary><div class="accordion-content">${escapeHtml(msg.reasoning)}</div></details>`
+          : "";
+        const traceHtml = Array.isArray(msg.trace) && msg.trace.length
+          ? `<details class="accordion-box"><summary>🛡️ Verification Trace • ${msg.trace.length} checks passed</summary><div class="accordion-content">${escapeHtml(msg.trace.join("\n"))}</div></details>`
+          : "";
+        const sourcesHtml = Array.isArray(msg.sources) && msg.sources.length
+          ? `<div class="sources-row">${msg.sources.map((s) => `<a class="source-chip" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">🔗 ${escapeHtml(s.title)}</a>`).join("")}</div>`
+          : "";
+        const learnedHtml = Array.isArray(msg.learnedFacts) && msg.learnedFacts.length
+          ? `<div class="learned-toast">${msg.learnedFacts.map((f) => `<span class="learned-badge">✨ Learned: ${escapeHtml(f)} <button class="learned-undo" data-undo-fact="${escapeHtml(f)}">Undo</button></span>`).join("")}</div>`
+          : "";
 
-        const meta = document.createElement("div");
-        meta.className = "assistant-meta";
-        const label = document.createElement("span");
-        label.textContent = "Octopine";
-        meta.appendChild(label);
-        if (msg.modelUsed) {
-          const badge = document.createElement("span");
-          badge.className = "assistant-badge";
-          badge.textContent = msg.modelUsed.includes("70b")
-            ? "70B Pro"
-            : "8B Fast";
-          meta.appendChild(badge);
-        }
-        if (msg.audited) {
-          const auditBadge = document.createElement("span");
-          auditBadge.className = "assistant-badge";
-          auditBadge.textContent = "Self-Audited";
-          meta.appendChild(auditBadge);
-        }
-        block.appendChild(meta);
+        row.innerHTML = `<div class="msg-card-assistant">
+          <div class="msg-meta-top"><span>${metaLeft}</span><span>${metaRight}</span></div>
+          ${reasoningHtml}
+          ${traceHtml}
+          <div class="md-body">${renderMarkdown(msg.content)}</div>
+          ${renderArtifact(msg)}
+          ${sourcesHtml}
+          ${learnedHtml}
+          <div class="msg-actions">
+            <button class="action-chip" data-act="listen">🔊 Listen</button>
+            <button class="action-chip" data-act="copy">📋 Copy</button>
+            <button class="action-chip" data-act="regen">↻ Regenerate</button>
+            <div class="dropdown-wrap">
+              <button class="action-chip" data-act="export-toggle">Export As ▾</button>
+              <div class="dropdown-menu hidden" data-export-menu="1">
+                <button data-fmt="pdf">Headed PDF (.pdf)</button>
+                <button data-fmt="docx">Word (.docx)</button>
+                <button data-fmt="xlsx">Excel (.xlsx)</button>
+                <button data-fmt="csv">CSV (.csv)</button>
+                <button data-fmt="dxf">AutoCAD (.dxf)</button>
+                <button data-fmt="md">Markdown (.md)</button>
+                <button data-fmt="html">HTML (.html)</button>
+                <button data-fmt="json">JSON (.json)</button>
+                <button data-fmt="txt">Plain Text (.txt)</button>
+                <button data-fmt="mp3">Voice Audio (.mp3)</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
 
-        if (Array.isArray(msg.trace) && msg.trace.length > 0) {
-          const details = document.createElement("details");
-          details.className = "trace-details";
-          const summary = document.createElement("summary");
-          summary.className = "trace-summary";
-          const sec = msg.latencyMs ? (msg.latencyMs / 1000).toFixed(1) : "0.0";
-          summary.textContent = `Verified in ${sec}s • ${msg.trace.length} checks passed ▾`;
-          details.appendChild(summary);
-
-          const traceList = document.createElement("div");
-          traceList.className = "trace-list";
-          msg.trace.forEach((t) => {
-            const item = document.createElement("div");
-            item.className = "trace-item";
-            const step = document.createElement("span");
-            step.className = "trace-step";
-            step.textContent = `✓ ${t.step}:`;
-            const detail = document.createElement("span");
-            detail.className = "trace-detail";
-            detail.textContent = t.detail;
-            item.append(step, detail);
-            traceList.appendChild(item);
-          });
-          details.appendChild(traceList);
-          block.appendChild(details);
-        }
-
-        if (Array.isArray(msg.sources) && msg.sources.length > 0) {
-          const sourcesRow = document.createElement("div");
-          sourcesRow.className = "sources-row";
-          msg.sources.forEach((src) => {
-            const a = document.createElement("a");
-            a.className = "source-pill";
-            a.href = src.url;
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            const title = document.createElement("span");
-            title.className = "source-title";
-            title.textContent = src.title;
-            const domain = document.createElement("span");
-            domain.className = "source-domain";
-            domain.textContent = src.domain || "source";
-            a.append(title, domain);
-            sourcesRow.appendChild(a);
-          });
-          block.appendChild(sourcesRow);
-        }
-
-        const md = document.createElement("div");
-        md.className = "markdown-body";
-        md.innerHTML = renderMarkdown(msg.content);
-        md.querySelectorAll(".code-copy-btn").forEach((btn) => {
+        // Bind code copy buttons
+        row.querySelectorAll("[data-copy-code]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const idx = btn.getAttribute("data-copy-code");
-            const codeEl = md.querySelector(`code[data-code-idx="${idx}"]`);
-            if (codeEl && navigator.clipboard) {
-              navigator.clipboard.writeText(codeEl.textContent || "");
-              btn.textContent = "Copied!";
-              setTimeout(() => {
-                btn.textContent = "Copy";
-              }, 1500);
-            }
+            const codeEl = btn.closest(".code-block-wrap").querySelector("code");
+            navigator.clipboard.writeText(codeEl.textContent || "");
+            btn.textContent = "Copied!";
+            setTimeout(() => (btn.textContent = "Copy"), 1400);
           });
         });
-        block.appendChild(md);
 
-        const actions = document.createElement("div");
-        actions.className = "message-actions";
-
-        const copyBtn = document.createElement("button");
-        copyBtn.className = "msg-action-btn";
-        copyBtn.type = "button";
-        copyBtn.textContent = "Copy";
-        copyBtn.addEventListener("click", () => {
-          if (navigator.clipboard) {
-            navigator.clipboard.writeText(msg.content || "");
-            copyBtn.textContent = "Copied!";
-            setTimeout(() => {
-              copyBtn.textContent = "Copy";
-            }, 1500);
-          }
+        // Bind learned fact undo
+        row.querySelectorAll("[data-undo-fact]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const fact = btn.getAttribute("data-undo-fact");
+            state.memory = state.memory.filter((m) => (typeof m === "string" ? m : m.text) !== fact);
+            saveJson(KEYS.MEMORY, state.memory);
+            renderVault();
+            btn.closest(".learned-badge").remove();
+          });
         });
-        actions.appendChild(copyBtn);
 
-        if (index === messages.length - 1) {
-          const regenBtn = document.createElement("button");
-          regenBtn.className = "msg-action-btn";
-          regenBtn.type = "button";
-          regenBtn.textContent = "Regenerate";
-          regenBtn.addEventListener("click", () => {
-            if (state.isGenerating) return;
-            const lastUser = messages
-              .slice(0, index)
-              .reverse()
-              .find((m) => m.role === "user");
-            if (!lastUser) return;
-            thread.messages.pop();
-            saveState();
-            renderMessages();
-            sendChatRequest(lastUser.content, true);
-          });
-          actions.appendChild(regenBtn);
+        // Bind artifact buttons
+        const dxfBtn = row.querySelector("[data-download-dxf]");
+        if (dxfBtn && msg.artifact) {
+          dxfBtn.addEventListener("click", () => window.OctopineStudio.exportContent("dxf", { dxfContent: msg.artifact.dxfContent }));
         }
-        block.appendChild(actions);
-
-        if (
-          index === messages.length - 1 &&
-          Array.isArray(msg.followUps) &&
-          msg.followUps.length > 0
-        ) {
-          const followRow = document.createElement("div");
-          followRow.className = "followups-row";
-          msg.followUps.forEach((promptText) => {
-            const chip = document.createElement("button");
-            chip.className = "followup-chip";
-            chip.type = "button";
-            chip.textContent = promptText;
-            chip.addEventListener("click", () => sendMessage(promptText));
-            followRow.appendChild(chip);
+        const svgBtn = row.querySelector("[data-download-svg]");
+        if (svgBtn && msg.artifact) {
+          svgBtn.addEventListener("click", () => {
+            const svg = window.OctopineStudio.renderCadSvg(msg.artifact.geometry);
+            window.OctopineStudio.downloadBlob(new Blob([svg], { type: "image/svg+xml" }), `octopine-cad-${Date.now()}.svg`);
           });
-          block.appendChild(followRow);
+        }
+        const pdfBtn = row.querySelector("[data-download-pdf]");
+        if (pdfBtn) {
+          pdfBtn.addEventListener("click", () => window.OctopineStudio.exportContent("pdf", { title: "Octopine Document", text: msg.content, model: msg.modelUsed, thinkingLevel: msg.thinkingLevel }));
         }
 
-        row.appendChild(block);
+        // Bind message action buttons
+        row.querySelector('[data-act="listen"]').addEventListener("click", () => {
+          window.OctopineStudio.speakText(msg.content, state.voice);
+        });
+        row.querySelector('[data-act="copy"]').addEventListener("click", (e) => {
+          navigator.clipboard.writeText(msg.content || "");
+          e.target.textContent = "✓ Copied";
+          setTimeout(() => (e.target.textContent = "📋 Copy"), 1400);
+        });
+        row.querySelector('[data-act="regen"]').addEventListener("click", () => {
+          const prevUser = [...msgs.slice(0, idx)].reverse().find((m) => m.role === "user");
+          if (prevUser) sendPrompt(prevUser.content);
+        });
+
+        const expToggle = row.querySelector('[data-act="export-toggle"]');
+        const expMenu = row.querySelector('[data-export-menu]');
+        expToggle.addEventListener("click", (e) => {
+          e.stopPropagation();
+          expMenu.classList.toggle("hidden");
+        });
+        expMenu.querySelectorAll("[data-fmt]").forEach((b) => {
+          b.addEventListener("click", () => {
+            expMenu.classList.add("hidden");
+            window.OctopineStudio.exportContent(b.getAttribute("data-fmt"), {
+              title: thread.title || "Octopine Response",
+              text: msg.content,
+              model: msg.modelUsed,
+              thinkingLevel: msg.thinkingLevel,
+              dxfContent: msg.artifact && msg.artifact.dxfContent ? msg.artifact.dxfContent : "",
+              speaker: state.voice
+            });
+          });
+        });
       }
-
       el.messageFeed.appendChild(row);
     });
 
-    scrollToBottom();
+    el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
   }
 
-  function scrollToBottom() {
-    if (el.chatScrollArea) {
-      el.chatScrollArea.scrollTop = el.chatScrollArea.scrollHeight;
-    }
-  }
-
-  function setGenerating(active) {
-    state.isGenerating = active;
-    if (el.sendBtn) {
-      el.sendBtn.classList.toggle("generating", active);
-      el.sendBtn.title = active ? "Stop generating" : "Send message";
-    }
-  }
-
-  function appendThinkingIndicator() {
-    if (!el.messageFeed) return null;
-    const row = document.createElement("div");
-    row.className = "message-row assistant";
-    row.id = "thinkingRow";
-    row.innerHTML =
-      '<div class="thinking-card"><span class="pulse-dot"></span><span>Grounding sources &amp; checking logic...</span></div>';
-    el.messageFeed.appendChild(row);
-    scrollToBottom();
-    return row;
-  }
-
-  function appendErrorCard(errorMessage, retryPrompt) {
-    if (!el.messageFeed) return;
-    const row = document.createElement("div");
-    row.className = "message-row assistant";
-    const card = document.createElement("div");
-    card.className = "error-card";
-    const msg = document.createElement("span");
-    msg.textContent = `Request failed: ${errorMessage}`;
-    const retryBtn = document.createElement("button");
-    retryBtn.className = "retry-btn";
-    retryBtn.type = "button";
-    retryBtn.textContent = "Retry";
-    retryBtn.addEventListener("click", () => {
-      row.remove();
-      sendChatRequest(retryPrompt, true);
-    });
-    card.append(msg, retryBtn);
-    row.appendChild(card);
-    el.messageFeed.appendChild(row);
-    scrollToBottom();
-  }
-
-  async function sendChatRequest(userPrompt, isRetry = false) {
-    const thread = ensureActiveThread(userPrompt);
-    if (!isRetry) {
-      thread.messages.push({ role: "user", content: userPrompt });
-      thread.updatedAt = Date.now();
-      saveState();
-      renderSidebarHistory();
-      renderMessages();
-    }
-
-    const thinkingRow = appendThinkingIndicator();
-    setGenerating(true);
-    state.abortController = new AbortController();
-
-    try {
-      const payload = {
-        messages: thread.messages.map((m) => ({
-          role: m.role,
-          content: m.content
-        })),
-        memory: state.memory,
-        pinnedRules: state.pinnedRules,
-        modelMode: state.modelMode,
-        options: state.options
-      };
-
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: state.abortController.signal
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-
-      thread.messages.push({
-        role: "assistant",
-        content: data.reply || "",
-        modelUsed: data.modelUsed,
-        latencyMs: data.latencyMs,
-        trace: data.trace,
-        sources: data.sources,
-        audited: data.audited,
-        followUps: data.followUps
-      });
-      thread.updatedAt = Date.now();
-      saveState();
-      renderMessages();
-    } catch (err) {
-      if (thinkingRow) thinkingRow.remove();
-      if (err.name === "AbortError") {
-        appendErrorCard("Generation stopped by user.", userPrompt);
-      } else {
-        appendErrorCard(err.message || "Network error", userPrompt);
-      }
-    } finally {
-      setGenerating(false);
-      state.abortController = null;
-    }
-  }
-
-  function sendMessage(rawText) {
-    const text = String(rawText || "").trim();
-    if (!text || state.isGenerating) return;
-    if (el.composerInput) {
-      el.composerInput.value = "";
-      el.composerInput.style.height = "auto";
-    }
-    sendChatRequest(text, false);
-  }
-
-  function startNewChat() {
-    if (state.isGenerating && state.abortController) {
-      state.abortController.abort();
-    }
-    state.activeThreadId = null;
-    saveState();
-    renderSidebarHistory();
-    renderMessages();
-    el.composerInput?.focus();
-  }
-
-  function openDrawer(tab = "memory") {
-    el.drawerBackdrop?.removeAttribute("hidden");
-    el.vaultDrawer?.classList.add("open");
-    el.vaultDrawer?.setAttribute("aria-hidden", "false");
-    const isMem = tab === "memory";
-    el.tabMemoryBtn?.classList.toggle("active", isMem);
-    el.tabRulesBtn?.classList.toggle("active", !isMem);
-    if (el.memoryTabPanel) el.memoryTabPanel.hidden = !isMem;
-    if (el.rulesTabPanel) el.rulesTabPanel.hidden = isMem;
-  }
-
-  function closeDrawer() {
-    el.drawerBackdrop?.setAttribute("hidden", "");
-    el.vaultDrawer?.classList.remove("open");
-    el.vaultDrawer?.setAttribute("aria-hidden", "true");
-  }
-
-  async function checkHealth() {
-    if (!el.healthDot || !el.healthLabel) return;
-    try {
-      const res = await fetch("/api/health");
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        el.healthDot.className = "health-dot online";
-        el.healthLabel.textContent = data.aiBound ? "Workers AI Ready" : "API Ready";
-      } else {
-        el.healthDot.className = "health-dot offline";
-        el.healthLabel.textContent = "Degraded";
-      }
-    } catch {
-      el.healthDot.className = "health-dot offline";
-      el.healthLabel.textContent = "Offline";
-    }
-  }
-
-  /* ---------- Event Listeners ---------- */
-  el.composerInput?.addEventListener("input", () => {
-    el.composerInput.style.height = "auto";
-    el.composerInput.style.height =
-      Math.min(el.composerInput.scrollHeight, 180) + "px";
-  });
-
-  el.composerInput?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage(el.composerInput.value);
-    }
-  });
-
-  el.composerForm?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (state.isGenerating && state.abortController) {
-      state.abortController.abort();
+  function renderAttachments() {
+    if (!state.attachments.length) {
+      el.attachmentTray.classList.add("hidden");
+      el.attachmentTray.innerHTML = "";
       return;
     }
-    sendMessage(el.composerInput?.value || "");
+    el.attachmentTray.classList.remove("hidden");
+    el.attachmentTray.innerHTML = "";
+    state.attachments.forEach((a, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "attach-chip";
+      chip.innerHTML = `<span>📎 ${escapeHtml(a.name)} (${escapeHtml(a.type)})</span><button title="Remove">✕</button>`;
+      chip.querySelector("button").addEventListener("click", () => {
+        state.attachments.splice(idx, 1);
+        renderAttachments();
+      });
+      el.attachmentTray.appendChild(chip);
+    });
+  }
+
+  function setStudioMode(mode) {
+    state.studioMode = mode;
+    document.querySelectorAll(".mode-tab").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  }
+
+  function detectNaturalStudioMode(text) {
+    if (state.studioMode !== "chat") return state.studioMode;
+    const t = text.toLowerCase();
+    if (/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|photo|illustration|art)\b/.test(t)) return "image";
+    if (/^(create|design|draw|generate)\s+(an?\s+)?(autocad|cad|dxf|blueprint)\b/.test(t)) return "cad";
+    if (/^(compose|generate|create|make)\s+(an?\s+)?(music|song|track|beat|melody)\b/.test(t)) return "music";
+    if (/^(create|generate|make|direct)\s+(an?\s+)?(video|movie|animation|clip)\b/.test(t)) return "video";
+    return "chat";
+  }
+
+  async function sendPrompt(overrideText = null) {
+    const raw = (overrideText !== null ? overrideText : el.promptInput.value).trim();
+    if (!raw && !state.attachments.length) return;
+    if (state.isGenerating) return;
+
+    let thread = getActiveThread();
+    if (!thread) thread = createNewThread();
+    if (thread.messages.length === 0) {
+      thread.title = raw.slice(0, 42) || "Attachment Chat";
+    }
+
+    const mode = detectNaturalStudioMode(raw);
+    const attached = [...state.attachments];
+    if (overrideText === null) {
+      el.promptInput.value = "";
+      el.promptInput.style.height = "auto";
+    }
+    state.attachments = [];
+    renderAttachments();
+
+    thread.messages.push({ role: "user", content: raw || `[Attached ${attached.length} file(s)]` });
+    saveThreads();
+    renderThreads();
+    renderMessages();
+
+    state.isGenerating = true;
+    el.statusText.textContent = `Running (${mode})...`;
+
+    try {
+      if (mode === "image") {
+        const res = await fetch("/api/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: raw, steps: 4 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Image failed");
+        thread.messages.push({
+          role: "assistant",
+          content: `Generated image for: **${raw}**`,
+          modelUsed: data.modelUsed,
+          thinkingLevel: "studio",
+          latencyMs: data.latencyMs,
+          artifact: { type: "image", imageUrl: data.imageUrl, modelUsed: data.modelUsed }
+        });
+      } else if (mode === "cad") {
+        const res = await fetch("/api/cad", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: raw, units: "mm" })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "CAD failed");
+        thread.messages.push({
+          role: "assistant",
+          content: `**${data.title}**\n\n${data.summary}`,
+          modelUsed: "AutoCAD DXF Engine",
+          thinkingLevel: "studio",
+          artifact: { type: "cad", title: data.title, units: data.units, geometry: data.geometry, dxfContent: data.dxfContent }
+        });
+      } else if (mode === "music") {
+        const res = await fetch("/api/music", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: raw, durationSec: 18 })
+        });
+        const score = await res.json();
+        const audio = await window.OctopineStudio.synthesizeMusic(score);
+        thread.messages.push({
+          role: "assistant",
+          content: `Composed **${score.title}** (${score.genre || "Instrumental"}, ${score.bpm} BPM, ${score.key} ${score.scale}).`,
+          modelUsed: "WebAudio + MIDI Studio",
+          thinkingLevel: "studio",
+          artifact: { type: "music", ...score, ...audio }
+        });
+      } else if (mode === "video") {
+        const planRes = await fetch("/api/video-plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: raw, scenes: 3 })
+        });
+        const plan = await planRes.json();
+        const vid = await window.OctopineStudio.createVideoFromPlan(plan, (step) => {
+          el.statusText.textContent = step;
+        });
+        thread.messages.push({
+          role: "assistant",
+          content: `Directed & rendered **${vid.title}** (${plan.scenes.length} FLUX scenes in 1280×720 WebM).`,
+          modelUsed: "FLUX + Canvas MediaRecorder",
+          thinkingLevel: "studio",
+          artifact: { type: "video", title: vid.title, videoUrl: vid.videoUrl }
+        });
+      } else {
+        // Chat or Headed PDF
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: thread.messages.map((m) => ({ role: m.role, content: m.content })),
+            memory: state.memory.map((m) => (typeof m === "string" ? m : m.text)),
+            pinnedRules: state.pinnedRules,
+            thinkingLevel: state.thinkingLevel,
+            voiceMode: false,
+            attachments: attached,
+            options: state.options
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Chat failed");
+
+        if (Array.isArray(data.learnedFacts) && data.learnedFacts.length) {
+          data.learnedFacts.forEach((f) => {
+            const exists = state.memory.some((m) => (typeof m === "string" ? m : m.text).toLowerCase() === f.toLowerCase());
+            if (!exists) state.memory.push({ text: f, source: "auto" });
+          });
+          saveJson(KEYS.MEMORY, state.memory);
+          renderVault();
+        }
+
+        const msgObj = {
+          role: "assistant",
+          content: data.reply,
+          reasoning: data.reasoning,
+          modelUsed: data.modelUsed,
+          thinkingLevel: data.thinkingLevel,
+          latencyMs: data.latencyMs,
+          trace: data.trace,
+          sources: data.sources,
+          learnedFacts: data.learnedFacts
+        };
+        if (mode === "pdf") {
+          msgObj.artifact = { type: "pdf" };
+        }
+        thread.messages.push(msgObj);
+
+        if (state.autoSpeak) {
+          window.OctopineStudio.speakText(data.reply, state.voice);
+        }
+      }
+    } catch (err) {
+      thread.messages.push({
+        role: "assistant",
+        content: `Error: ${err.message || "Request failed."}`,
+        modelUsed: "System",
+        thinkingLevel: state.thinkingLevel
+      });
+    } finally {
+      state.isGenerating = false;
+      el.statusText.textContent = "Workers AI Ready";
+      saveThreads();
+      renderMessages();
+    }
+  }
+
+  // Event Listeners
+  el.newChatBtn.addEventListener("click", createNewThread);
+  el.sidebarCollapseBtn.addEventListener("click", () => el.sidebar.classList.toggle("collapsed"));
+  el.sidebarOpenBtn.addEventListener("click", () => el.sidebar.classList.remove("collapsed"));
+
+  document.querySelectorAll(".think-pill").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.level === state.thinkingLevel);
+    btn.addEventListener("click", () => {
+      state.thinkingLevel = btn.dataset.level;
+      localStorage.setItem(KEYS.THINKING, state.thinkingLevel);
+      document.querySelectorAll(".think-pill").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  document.querySelectorAll(".mode-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setStudioMode(btn.dataset.mode));
   });
 
   document.querySelectorAll(".starter-card").forEach((card) => {
     card.addEventListener("click", () => {
-      const prompt = card.getAttribute("data-prompt");
-      if (prompt) sendMessage(prompt);
+      const kind = card.dataset.starter;
+      const prompt = card.querySelector(".starter-prompt").textContent.trim();
+      if (["image", "cad", "music", "video"].includes(kind)) setStudioMode(kind);
+      else setStudioMode("chat");
+      sendPrompt(prompt);
     });
   });
 
-  const bindOptionPill = (btn, key) => {
-    btn?.addEventListener("click", () => {
-      state.options[key] = !state.options[key];
-      btn.classList.toggle("active", state.options[key]);
-      btn.setAttribute("aria-pressed", String(state.options[key]));
-    });
-  };
-  bindOptionPill(el.toggleWeb, "liveWeb");
-  bindOptionPill(el.toggleMath, "mathGuard");
-  bindOptionPill(el.toggleVerify, "deepVerify");
-
-  el.modelPillPro?.addEventListener("click", () => {
-    state.modelMode = "pro";
-    saveState();
-    applyModelPills();
-  });
-  el.modelPillFast?.addEventListener("click", () => {
-    state.modelMode = "fast";
-    saveState();
-    applyModelPills();
-  });
-
-  el.newChatBtn?.addEventListener("click", startNewChat);
-
-  el.sidebarCollapseBtn?.addEventListener("click", () => {
-    el.appShell?.classList.toggle("sidebar-collapsed");
-    el.appShell?.classList.remove("sidebar-open");
-  });
-
-  el.sidebarOpenBtn?.addEventListener("click", () => {
-    if (window.innerWidth <= 768) {
-      el.appShell?.classList.toggle("sidebar-open");
-    } else {
-      el.appShell?.classList.toggle("sidebar-collapsed");
+  el.sendBtn.addEventListener("click", () => sendPrompt());
+  el.promptInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendPrompt();
     }
   });
-
-  el.themeToggleBtn?.addEventListener("click", () => {
-    state.theme = state.theme === "dark" ? "light" : "dark";
-    saveState();
-    applyTheme();
+  el.promptInput.addEventListener("input", () => {
+    el.promptInput.style.height = "auto";
+    el.promptInput.style.height = Math.min(el.promptInput.scrollHeight, 160) + "px";
   });
 
-  el.openMemoryBtn?.addEventListener("click", () => openDrawer("memory"));
-  el.openRulesBtn?.addEventListener("click", () => openDrawer("rules"));
-  el.openDrawerBtn?.addEventListener("click", () => openDrawer("memory"));
-  el.closeDrawerBtn?.addEventListener("click", closeDrawer);
-  el.drawerBackdrop?.addEventListener("click", closeDrawer);
-  el.tabMemoryBtn?.addEventListener("click", () => openDrawer("memory"));
-  el.tabRulesBtn?.addEventListener("click", () => openDrawer("rules"));
+  // Theme
+  function applyTheme(t) {
+    state.theme = t;
+    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem(KEYS.THEME, t);
+    el.themeLabel.textContent = t === "dark" ? "Obsidian Dark" : "Warm Light";
+    el.themeIcon.textContent = t === "dark" ? "🌙" : "☀️";
+  }
+  applyTheme(state.theme);
+  el.themeToggleBtn.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
 
-  el.addMemoryBtn?.addEventListener("click", () => {
-    const val = el.memoryInput?.value.trim();
+  // Voice settings
+  el.voiceSelect.value = state.voice;
+  el.liveVoiceSelect.value = state.voice;
+  el.autoSpeakToggle.checked = state.autoSpeak;
+  el.voiceSelect.addEventListener("change", () => {
+    state.voice = el.voiceSelect.value;
+    el.liveVoiceSelect.value = state.voice;
+    localStorage.setItem(KEYS.VOICE, state.voice);
+  });
+  el.liveVoiceSelect.addEventListener("change", () => {
+    state.voice = el.liveVoiceSelect.value;
+    el.voiceSelect.value = state.voice;
+    localStorage.setItem(KEYS.VOICE, state.voice);
+  });
+  el.autoSpeakToggle.addEventListener("change", () => {
+    state.autoSpeak = el.autoSpeakToggle.checked;
+    localStorage.setItem(KEYS.AUTOSPEAK, String(state.autoSpeak));
+  });
+
+  // Toggles
+  el.toggleWebBtn.addEventListener("click", () => {
+    state.options.liveWeb = !state.options.liveWeb;
+    el.toggleWebBtn.classList.toggle("active", state.options.liveWeb);
+  });
+  el.toggleMathBtn.addEventListener("click", () => {
+    state.options.mathGuard = !state.options.mathGuard;
+    el.toggleMathBtn.classList.toggle("active", state.options.mathGuard);
+  });
+  el.toggleLearnBtn.addEventListener("click", () => {
+    state.options.autoLearn = !state.options.autoLearn;
+    el.toggleLearnBtn.classList.toggle("active", state.options.autoLearn);
+  });
+
+  // File Attachments & Drag/Drop
+  async function handleFiles(fileList) {
+    for (const file of Array.from(fileList)) {
+      const parsed = await window.OctopineStudio.readAnyFile(file);
+      state.attachments.push(parsed);
+    }
+    renderAttachments();
+  }
+  el.attachBtn.addEventListener("click", () => el.fileInput.click());
+  el.fileInput.addEventListener("change", () => {
+    if (el.fileInput.files.length) handleFiles(el.fileInput.files);
+    el.fileInput.value = "";
+  });
+  window.addEventListener("dragover", (e) => { e.preventDefault(); el.dropOverlay.classList.remove("hidden"); });
+  window.addEventListener("dragleave", (e) => { if (e.target === el.dropOverlay) el.dropOverlay.classList.add("hidden"); });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.dropOverlay.classList.add("hidden");
+    if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  // Drawer
+  function openDrawer(tab = "memory") {
+    el.rightDrawer.classList.remove("hidden");
+    const isMem = tab === "memory";
+    el.tabMemoryBtn.classList.toggle("active", isMem);
+    el.tabRulesBtn.classList.toggle("active", !isMem);
+    el.drawerMemoryPane.classList.toggle("hidden", !isMem);
+    el.drawerRulesPane.classList.toggle("hidden", isMem);
+  }
+  el.openMemoryBtn.addEventListener("click", () => openDrawer("memory"));
+  el.openRulesBtn.addEventListener("click", () => openDrawer("rules"));
+  el.headerDrawerBtn.addEventListener("click", () => openDrawer("memory"));
+  el.closeDrawerBtn.addEventListener("click", () => el.rightDrawer.classList.add("hidden"));
+  el.tabMemoryBtn.addEventListener("click", () => openDrawer("memory"));
+  el.tabRulesBtn.addEventListener("click", () => openDrawer("rules"));
+
+  el.addMemoryBtn.addEventListener("click", () => {
+    const val = el.newMemoryInput.value.trim();
     if (!val) return;
-    state.memory.push(val);
-    el.memoryInput.value = "";
-    saveState();
-    renderVaultLists();
+    state.memory.push({ text: val, source: "manual" });
+    el.newMemoryInput.value = "";
+    saveJson(KEYS.MEMORY, state.memory);
+    renderVault();
   });
-
-  el.addRuleBtn?.addEventListener("click", () => {
-    const val = el.ruleInput?.value.trim();
+  el.clearMemoryBtn.addEventListener("click", () => {
+    state.memory = [];
+    saveJson(KEYS.MEMORY, state.memory);
+    renderVault();
+  });
+  el.addRuleBtn.addEventListener("click", () => {
+    const val = el.newRuleInput.value.trim();
     if (!val) return;
     state.pinnedRules.push(val);
-    el.ruleInput.value = "";
-    saveState();
-    renderVaultLists();
+    el.newRuleInput.value = "";
+    saveJson(KEYS.RULES, state.pinnedRules);
+    renderVault();
+  });
+  el.clearRulesBtn.addEventListener("click", () => {
+    state.pinnedRules = [];
+    saveJson(KEYS.RULES, state.pinnedRules);
+    renderVault();
   });
 
-  el.exportMdBtn?.addEventListener("click", () => {
-    const thread = getActiveThread();
-    if (!thread || thread.messages.length === 0) return;
-    const md = thread.messages
-      .map(
-        (m) =>
-          `## ${m.role === "user" ? "User" : "Octopine"}\n\n${m.content}\n`
-      )
-      .join("\n---\n\n");
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `octopine-${thread.id}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Header Export Chat
+  el.exportChatBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    el.exportChatMenu.classList.toggle("hidden");
+  });
+  el.exportChatMenu.querySelectorAll("[data-export-chat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      el.exportChatMenu.classList.add("hidden");
+      const thread = getActiveThread();
+      if (!thread || !thread.messages.length) return;
+      const fullText = thread.messages.map((m) => `### ${m.role.toUpperCase()}\n${m.content}`).join("\n\n");
+      window.OctopineStudio.exportContent(btn.dataset.exportChat, {
+        title: thread.title || "Octopine Chat",
+        text: fullText,
+        model: "Octopine v2 Omni",
+        thinkingLevel: state.thinkingLevel
+      });
+    });
   });
 
+  document.addEventListener("click", () => {
+    el.exportChatMenu.classList.add("hidden");
+    document.querySelectorAll("[data-export-menu]").forEach((m) => m.classList.add("hidden"));
+  });
+
+  // Keyboard shortcut Cmd/Ctrl + K
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      startNewChat();
-    } else if (
-      e.key === "/" &&
-      document.activeElement?.tagName !== "TEXTAREA" &&
-      document.activeElement?.tagName !== "INPUT"
-    ) {
-      e.preventDefault();
-      el.composerInput?.focus();
+      createNewThread();
     }
   });
 
-  /* ---------- Initialize ---------- */
-  applyTheme();
-  applyModelPills();
-  renderSidebarHistory();
-  renderVaultLists();
+  // Mic dictation in composer
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  el.micInputBtn.addEventListener("click", () => {
+    if (!SpeechRec) {
+      alert("Speech recognition is not supported in this browser.");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.onresult = (ev) => {
+      el.promptInput.value = (el.promptInput.value + " " + ev.results[0][0].transcript).trim();
+    };
+    rec.start();
+  });
+
+  // Octopine Live Voice Modal
+  let liveActive = false;
+  let liveRec = null;
+
+  function setOrbState(mode, label) {
+    el.liveOrb.className = `live-orb state-${mode}`;
+    el.liveStateLabel.textContent = label;
+  }
+
+  function addLiveCaption(who, text) {
+    const div = document.createElement("div");
+    div.className = "live-caption";
+    div.innerHTML = `<strong>${escapeHtml(who)}:</strong> ${escapeHtml(text)}`;
+    el.liveTranscript.appendChild(div);
+    el.liveTranscript.scrollTop = el.liveTranscript.scrollHeight;
+  }
+
+  async function handleLiveUtterance(text) {
+    if (!text || !liveActive) return;
+    addLiveCaption("You", text);
+    setOrbState("thinking", "Thinking...");
+
+    let thread = getActiveThread();
+    if (!thread) thread = createNewThread();
+    if (thread.messages.length === 0) thread.title = text.slice(0, 42);
+    thread.messages.push({ role: "user", content: text });
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: thread.messages.map((m) => ({ role: m.role, content: m.content })),
+          memory: state.memory.map((m) => (typeof m === "string" ? m : m.text)),
+          pinnedRules: state.pinnedRules,
+          thinkingLevel: "balanced",
+          voiceMode: true,
+          options: state.options
+        })
+      });
+      const data = await res.json();
+      const reply = data.reply || "I heard you.";
+      thread.messages.push({ role: "assistant", content: reply, modelUsed: data.modelUsed, thinkingLevel: "live" });
+      saveThreads();
+      addLiveCaption("Octopine", reply);
+      setOrbState("speaking", "Speaking...");
+      await window.OctopineStudio.speakText(reply, state.voice);
+    } catch (e) {
+      addLiveCaption("System", "Connection error: " + e.message);
+    }
+
+    if (liveActive) {
+      setOrbState("listening", "Listening...");
+      if (el.liveHandsFreeToggle.checked && liveRec) {
+        try { liveRec.start(); } catch (_) {}
+      }
+    }
+  }
+
+  function openLiveModal() {
+    liveActive = true;
+    el.liveModal.classList.remove("hidden");
+    setOrbState("listening", SpeechRec ? "Listening..." : "Mic unavailable in this browser");
+    if (SpeechRec) {
+      liveRec = new SpeechRec();
+      liveRec.lang = "en-US";
+      liveRec.interimResults = false;
+      liveRec.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript.trim();
+        handleLiveUtterance(transcript);
+      };
+      liveRec.onerror = () => setOrbState("idle", "Tap Mute/Listen to speak");
+      try { liveRec.start(); } catch (_) {}
+    }
+  }
+
+  function closeLiveModal() {
+    liveActive = false;
+    window.OctopineStudio.stopSpeaking();
+    if (liveRec) {
+      try { liveRec.stop(); } catch (_) {}
+      liveRec = null;
+    }
+    el.liveModal.classList.add("hidden");
+    renderThreads();
+    renderMessages();
+  }
+
+  [el.sidebarLiveBtn, el.headerLiveBtn, el.composerLiveBtn].forEach((b) => b.addEventListener("click", openLiveModal));
+  el.liveEndBtn.addEventListener("click", closeLiveModal);
+  el.liveInterruptBtn.addEventListener("click", () => {
+    window.OctopineStudio.stopSpeaking();
+    setOrbState("listening", "Listening...");
+  });
+  el.liveMicBtn.addEventListener("click", () => {
+    if (!liveRec) return;
+    try { liveRec.start(); setOrbState("listening", "Listening..."); } catch (_) {}
+  });
+
+  // Init
+  renderThreads();
+  renderVault();
   renderMessages();
-  checkHealth();
 });

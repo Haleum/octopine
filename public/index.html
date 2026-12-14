@@ -3,338 +3,272 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Octopine AI — v3 Apex Studio</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322d3ee'/%3E%3Cstop offset='40%25' stop-color='%236366f1'/%3E%3Cstop offset='75%25' stop-color='%23ec4899'/%3E%3Cstop offset='100%25' stop-color='%23fbbf24'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%2307090f'/%3E%3Cpolygon points='32,6 50,14 58,32 50,50 32,58 14,50 6,32 14,14' fill='none' stroke='url(%23g)' stroke-width='3'/%3E%3Cpolygon points='32,14 45,21 50,32 45,43 32,50 19,43 14,32 19,21' fill='url(%23g)' fill-opacity='0.22' stroke='url(%23g)' stroke-width='2'/%3E%3Cpolygon points='32,22 42,32 32,42 22,32' fill='url(%23g)'/%3E%3C/svg%3E" />
+  <title>Octopine AI – v3 Apex Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23818cf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ccircle cx='32' cy='28' r='14' fill='url(%23g)'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
-  <script src="./studio.js?v=3" defer></script>
-  <script src="./app.js?v=3" defer></script>
+  <script src="./studio.js?v=4" defer></script>
+  <script src="./app.js?v=4" defer></script>
 </head>
 <body>
   <div id="appShell" class="app-shell">
-    <!-- Left Collapsible Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Chat history and controls">
       <div class="sidebar-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
-              <defs>
-                <linearGradient id="prismSide" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#22d3ee" />
-                  <stop offset="38%" stop-color="#6366f1" />
-                  <stop offset="72%" stop-color="#ec4899" />
-                  <stop offset="100%" stop-color="#fbbf24" />
-                </linearGradient>
-              </defs>
-              <polygon points="32,5 51,13 59,32 51,51 32,59 13,51 5,32 13,13" stroke="url(#prismSide)" stroke-width="2.6" fill="url(#prismSide)" fill-opacity="0.08" />
-              <polygon points="32,12 46,19 52,32 46,45 32,52 18,45 12,32 18,19" stroke="url(#prismSide)" stroke-width="1.8" fill="url(#prismSide)" fill-opacity="0.16" />
-              <path d="M32 5 L32 22 M59 32 L42 32 M32 59 L32 42 M5 32 L22 32 M13 13 L25 25 M51 13 L39 25 M51 51 L39 39 M13 51 L25 39" stroke="url(#prismSide)" stroke-width="1.2" stroke-opacity="0.6" />
-              <polygon points="32,21 43,32 32,43 21,32" fill="url(#prismSide)" />
-            </svg>
-          </span>
-          <span class="brand-name">Octopine</span>
-          <span class="brand-badge">v3 Apex</span>
+          <span class="brand-logo" aria-hidden="true">🐙</span>
+          <div>
+            <div class="brand-name">Octopine</div>
+            <div class="brand-sub">V3 APEX</div>
+          </div>
         </div>
-        <button id="newChatBtn" class="btn-new-chat" title="Start New Chat (Cmd/Ctrl+K)">
-          <span>+ New Chat</span>
-          <kbd>⌘K</kbd>
-        </button>
+        <button id="newChatBtn" class="btn-primary btn-sm" title="Start a new chat">+ New Chat</button>
       </div>
-
-      <button id="liveLaunchBtn" class="btn-live-glow" title="Launch Octopine Live Voice + Video">
-        <span class="live-dot"></span>
-        <span>Octopine Live (Voice + Video)</span>
-      </button>
-
-      <div class="sidebar-section">
-        <div class="section-label">Recent Threads</div>
-        <div id="threadList" class="thread-list"></div>
+      <div class="sidebar-search">
+        <input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats" />
       </div>
-
+      <nav id="threadList" class="thread-list" aria-label="Conversations"></nav>
       <div class="sidebar-footer">
-        <div class="vault-quick-row">
-          <button id="sidebarMemoryBtn" class="vault-chip" title="Open Memory Vault">
-            <span>Memory</span>
-            <strong id="memoryCount">0</strong>
-          </button>
-          <button id="sidebarRulesBtn" class="vault-chip" title="Open Pinned Rules">
-            <span>Rules</span>
-            <strong id="rulesCount">0</strong>
-          </button>
-        </div>
-
-        <div class="voice-select-row">
-          <label for="voiceSelect">Aura-1 Voice</label>
-          <select id="voiceSelect" class="select-compact">
-            <option value="asteria">Asteria (Warm)</option>
-            <option value="orion">Orion (Deep)</option>
-            <option value="luna">Luna (Clear)</option>
-            <option value="zeus">Zeus (Bold)</option>
-            <option value="athena">Athena (Crisp)</option>
-            <option value="arcas">Arcas (Calm)</option>
-            <option value="helios">Helios (Bright)</option>
-            <option value="stella">Stella (Smooth)</option>
-          </select>
-        </div>
-
-        <div class="footer-actions">
-          <button id="themeToggleBtn" class="btn-ghost" title="Toggle Dark / Light Theme">
-            <span id="themeIcon">☀</span>
-            <span id="themeLabel">Ivory Light</span>
-          </button>
-          <button id="cmdPaletteBtn" class="btn-ghost" title="Command Palette (Cmd/Ctrl+K)">
-            <span>⌘K</span>
-          </button>
-        </div>
+        <button id="memoryBtn" class="sidebar-foot-btn" title="Memory Vault">🧠 Memory</button>
+        <button id="rulesBtn" class="sidebar-foot-btn" title="Pinned Rules">📌 Rules</button>
+        <button id="exportBtn" class="sidebar-foot-btn" title="Export Chat">📤 Export</button>
+        <button id="themeToggleBtn" class="sidebar-foot-btn" title="Toggle Theme">🌗 Theme</button>
       </div>
     </aside>
 
-    <!-- Main Workspace -->
-    <main class="main-workspace">
-      <header class="top-header">
-        <div class="header-left">
+    <main class="main-stage">
+      <header class="topbar">
+        <div class="topbar-left">
           <button id="sidebarToggleBtn" class="icon-btn" title="Toggle Sidebar" aria-label="Toggle Sidebar">☰</button>
-          <div id="thinkingControl" class="segmented-control" role="group" aria-label="Thinking Level">
-            <button class="seg-btn" data-level="instant">Instant</button>
-            <button class="seg-btn active" data-level="balanced">Balanced</button>
-            <button class="seg-btn" data-level="deep">Deep</button>
-            <button class="seg-btn" data-level="max">Max</button>
-          </div>
-          <button id="agentToggleBtn" class="agent-pill" title="Toggle Autonomous ReAct Agent Mode">
-            <span class="agent-spark">✦</span>
-            <span>Agent Mode</span>
-          </button>
+          <span id="threadTitle" class="thread-title">New Chat</span>
         </div>
-
-        <div class="header-right">
-          <div id="statusPill" class="status-pill">
-            <span class="status-dot"></span>
-            <span>Workers AI Ready</span>
-          </div>
-          <button id="headerLiveBtn" class="header-btn header-btn-live" title="Open Live Voice + Video">Live</button>
-          <button id="memoryBtn" class="header-btn" title="Memory Vault & Pinned Rules">Memory</button>
-          <div class="dropdown-wrap">
-            <button id="exportChatBtn" class="header-btn" title="Export Conversation">Export ▾</button>
-            <div id="exportChatMenu" class="dropdown-menu hidden">
-              <button data-export="headedpdf">Headed PDF (.pdf)</button>
-              <button data-export="docx">Word Document (.docx)</button>
-              <button data-export="xlsx">Excel Workbook (.xlsx)</button>
-              <button data-export="csv">CSV Spreadsheet (.csv)</button>
-              <button data-export="md">Markdown (.md)</button>
-              <button data-export="html">HTML Report (.html)</button>
-              <button data-export="json">JSON Thread (.json)</button>
-              <button data-export="txt">Plain Text (.txt)</button>
-              <button data-export="mp3">Voice Audio (.mp3)</button>
-            </div>
-          </div>
+        <div class="topbar-right">
+          <select id="tierSelect" class="tier-select" aria-label="Intelligence Tier">
+            <option value="instant">⚡ Instant (8B)</option>
+            <option value="balanced" selected>⚖️ Balanced (70B)</option>
+            <option value="deep">🧠 Deep (QwQ 32B)</option>
+            <option value="max">🚀 Max (R1 32B)</option>
+          </select>
+          <button id="webToggle" class="toggle-chip active" title="Live Web Search">🌐 Web</button>
+          <button id="mathToggle" class="toggle-chip active" title="Deterministic Math">∑ Math</button>
+          <button id="learnToggle" class="toggle-chip" title="Auto-Learn Memory">✨ Auto-Learn</button>
+          <button id="liveBtn" class="toggle-chip" title="Live Voice & Video Call">🎙️ Live</button>
+          <button id="cmdBtn" class="icon-btn" title="Command Palette (Ctrl+K)">⌘</button>
         </div>
       </header>
 
-      <!-- Scrollable Chat Canvas -->
-      <section id="chatCanvas" class="chat-canvas">
-        <div id="heroEmpty" class="hero-empty">
-          <div class="hero-prism-wrap" aria-hidden="true">
-            <div class="hero-prism-glow"></div>
-            <svg class="hero-prism-svg" width="84" height="84" viewBox="0 0 64 64" fill="none">
-              <defs>
-                <linearGradient id="prismHero" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#22d3ee" />
-                  <stop offset="35%" stop-color="#6366f1" />
-                  <stop offset="70%" stop-color="#ec4899" />
-                  <stop offset="100%" stop-color="#fbbf24" />
-                </linearGradient>
-              </defs>
-              <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" stroke="url(#prismHero)" stroke-width="2" fill="url(#prismHero)" fill-opacity="0.06" />
-              <polygon points="32,11 47,17 53,32 47,47 32,53 17,47 11,32 17,17" stroke="url(#prismHero)" stroke-width="1.6" fill="url(#prismHero)" fill-opacity="0.14" />
-              <path d="M32 4 L32 21 M60 32 L43 32 M32 60 L32 43 M4 32 L21 32 M12 12 L24 24 M52 12 L40 24 M52 52 L40 39 M12 52 L24 39" stroke="url(#prismHero)" stroke-width="1.1" stroke-opacity="0.55" />
-              <polygon points="32,20 44,32 32,44 20,32" fill="url(#prismHero)" />
-            </svg>
-          </div>
-          <h1 class="hero-title">Think deeper. Create anything.</h1>
-          <p class="hero-subtitle">Autonomous ReAct Agent, Live Camera &amp; Screen Voice, FLUX Vision, AutoCAD R12, Music, Video &amp; Real PDF Editing — powered by Cloudflare Workers AI.</p>
-
-          <div class="quick-cards">
-            <button class="quick-card" data-quick-mode="agent" data-quick-prompt="Research what Cloudflare Workers AI is and calculate (1250 * 48) + 950">
-              <span class="qc-icon">✦</span>
-              <span class="qc-title">Autonomous Agent</span>
-              <span class="qc-desc">Multi-step ReAct tools &amp; web research</span>
-            </button>
-            <button class="quick-card" data-quick-mode="image" data-quick-prompt="A glowing bioluminescent crystal owl in a neon forest">
-              <span class="qc-icon">◈</span>
-              <span class="qc-title">Generate Image</span>
-              <span class="qc-desc">FLUX-1-Schnell photorealistic studio</span>
-            </button>
-            <button class="quick-card" data-quick-mode="cad" data-quick-prompt="150mm x 100mm steel flange plate with 4 M8 corner holes and 35mm center hole">
-              <span class="qc-icon">⌘</span>
-              <span class="qc-title">AutoCAD Blueprint</span>
-              <span class="qc-desc">Strict R12 DXF + .dwg Auto-Script</span>
-            </button>
-            <button class="quick-card" data-quick-mode="fileedit" data-quick-prompt="">
-              <span class="qc-icon">✎</span>
-              <span class="qc-title">Edit PDF / Files</span>
-              <span class="qc-desc">Watermarks, rotate, merge, XLSX &amp; DOCX</span>
-            </button>
-            <button class="quick-card" data-quick-mode="music" data-quick-prompt="Upbeat synthwave melody in C minor">
-              <span class="qc-icon">♫</span>
-              <span class="qc-title">Compose Music</span>
-              <span class="qc-desc">Multi-track stereo WAV &amp; MIDI</span>
-            </button>
-            <button class="quick-card" data-quick-mode="video" data-quick-prompt="Cyberpunk Tokyo rain reflections at midnight">
-              <span class="qc-icon">▶</span>
-              <span class="qc-title">Create Video</span>
-              <span class="qc-desc">3-scene FLUX storyboard to HD WebM</span>
-            </button>
+      <section id="chatContainer" class="chat-container">
+        <div id="welcomeView" class="welcome-view">
+          <div class="hero-badge">OCTOPINE V3 APEX • CLOUDFLARE EDGE AI</div>
+          <h1>What can we build, analyze, or create today?</h1>
+          <p class="hero-sub">Chat naturally, generate real music, images, videos, AutoCAD DXFs, or edit PDFs, Word, Excel, Images, Audio, and Code.</p>
+          <div class="quick-chips">
+            <button class="quick-chip" data-prompt="Play some lofi chill music.">🎵 Play some music</button>
+            <button class="quick-chip" data-prompt="Explain how consistent hashing works and write a clean TypeScript implementation.">💻 Consistent Hashing (TS)</button>
+            <button class="quick-chip" data-prompt="Generate an image of a bioluminescent cyberpunk harbor at twilight.">🎨 Generate Image</button>
+            <button class="quick-chip" data-prompt="Create an AutoCAD floor plan of a 120x80mm studio with walls and dimensions.">📐 AutoCAD Blueprint</button>
           </div>
         </div>
-
-        <div id="messagesEl" class="messages-list"></div>
+        <div id="messagesList" class="messages-list"></div>
       </section>
 
-      <!-- Floating Omni Composer Dock -->
       <footer class="composer-dock-wrap">
         <div class="composer-dock">
-          <div class="mode-strip-row">
-            <div id="modeStrip" class="mode-strip" role="tablist">
-              <button class="mode-pill active" data-mode="chat">Chat</button>
-              <button class="mode-pill" data-mode="agent">Agent</button>
-              <button class="mode-pill" data-mode="image">Image</button>
-              <button class="mode-pill" data-mode="video">Video</button>
-              <button class="mode-pill" data-mode="music">Music</button>
-              <button class="mode-pill" data-mode="cad">AutoCAD</button>
-              <button class="mode-pill" data-mode="fileedit">File/PDF Edit</button>
-              <button class="mode-pill" data-mode="headedpdf">Headed PDF</button>
+          <!-- Universal File & PDF Editor Workbench -->
+          <div id="fileWorkbench" class="file-workbench hidden" style="padding:12px 14px;border-bottom:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.55);border-radius:12px 12px 0 0;font-size:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <strong style="color:#38bdf8;font-size:13px;">🛠️ Universal File &amp; PDF Editor Workbench</strong>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="wb-tab active" data-wb-tab="pdf" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.18);color:#e2e8f0;cursor:pointer;">📄 PDF</button>
+                <button type="button" class="wb-tab" data-wb-tab="image" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:transparent;color:#cbd5e1;cursor:pointer;">🖼️ Image</button>
+                <button type="button" class="wb-tab" data-wb-tab="sheet" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:transparent;color:#cbd5e1;cursor:pointer;">📊 Excel/CSV</button>
+                <button type="button" class="wb-tab" data-wb-tab="audio" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:transparent;color:#cbd5e1;cursor:pointer;">🔊 WAV Audio</button>
+              </div>
             </div>
-            <button id="modeLockBtn" class="mode-lock-btn" title="Pin/Lock Studio Mode (otherwise auto-resets to Chat after generation)">🔓 Auto-Reset</button>
+
+            <!-- PDF Panel -->
+            <div id="wbPanelPdf" class="wb-panel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">
+              <input id="wbPdfHeader" type="text" placeholder="Header text (optional)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbPdfFooter" type="text" placeholder="Footer text (optional)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbPdfWatermark" type="text" placeholder="Watermark text (e.g. CONFIDENTIAL)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input id="wbPdfOpacity" type="number" min="0.05" max="0.8" step="0.05" value="0.22" title="Watermark opacity" style="width:70px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+                <select id="wbPdfRotate" title="Rotate pages" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;">
+                  <option value="0">Rotate: 0°</option>
+                  <option value="90">Rotate: 90°</option>
+                  <option value="180">Rotate: 180°</option>
+                  <option value="270">Rotate: 270°</option>
+                </select>
+              </div>
+              <input id="wbPdfPages" type="text" placeholder="Pages (e.g. 1-3,5 or all)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <select id="wbPdfPageAction" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;">
+                <option value="none">Page Action: None</option>
+                <option value="extract">Extract Listed Pages</option>
+                <option value="delete">Delete Listed Pages</option>
+              </select>
+              <input id="wbPdfStampText" type="text" placeholder="Stamp text (page 1)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;">
+                <button type="button" id="wbApplyPdfBtn" class="btn-primary btn-sm">Apply Direct PDF Edits</button>
+                <button type="button" id="wbMergePdfBtn" class="btn-sm" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.8);color:#e2e8f0;cursor:pointer;">Merge Attached PDFs</button>
+                <button type="button" id="wbImgsToPdfBtn" class="btn-sm" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.8);color:#e2e8f0;cursor:pointer;">Images → PDF</button>
+              </div>
+            </div>
+
+            <!-- Image Panel -->
+            <div id="wbPanelImage" class="wb-panel hidden" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+              <input id="wbImgWidth" type="number" placeholder="Width (px)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbImgHeight" type="number" placeholder="Height (px)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <select id="wbImgRotate" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;">
+                <option value="0">Rotate: 0°</option>
+                <option value="90">Rotate: 90°</option>
+                <option value="180">Rotate: 180°</option>
+                <option value="270">Rotate: 270°</option>
+              </select>
+              <select id="wbImgFormat" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;">
+                <option value="image/png">Output: PNG</option>
+                <option value="image/jpeg">Output: JPEG</option>
+                <option value="image/webp">Output: WebP</option>
+              </select>
+              <input id="wbImgBrightness" type="number" value="100" min="10" max="250" title="Brightness %" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbImgContrast" type="number" value="100" min="10" max="250" title="Contrast %" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbImgWatermark" type="text" placeholder="Overlay text (optional)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <label style="display:flex;align-items:center;gap:6px;color:#cbd5e1;"><input id="wbImgGrayscale" type="checkbox" /> Grayscale</label>
+              <div style="grid-column:1/-1;">
+                <button type="button" id="wbApplyImgBtn" class="btn-primary btn-sm">Apply Image Edits</button>
+              </div>
+            </div>
+
+            <!-- Spreadsheet Panel -->
+            <div id="wbPanelSheet" class="wb-panel hidden" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+              <input id="wbSheetSortCol" type="text" placeholder="Sort by column name" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbSheetFilter" type="text" placeholder="Filter rows containing..." style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <select id="wbSheetFormat" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;">
+                <option value="xlsx">Export: .xlsx</option>
+                <option value="csv">Export: .csv</option>
+              </select>
+              <button type="button" id="wbApplySheetBtn" class="btn-primary btn-sm">Apply Spreadsheet Edits</button>
+            </div>
+
+            <!-- Audio Panel -->
+            <div id="wbPanelAudio" class="wb-panel hidden" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+              <input id="wbAudioStart" type="number" min="0" step="0.1" value="0" placeholder="Start (s)" title="Trim start (seconds)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbAudioEnd" type="number" min="0" step="0.1" placeholder="End (s, blank=full)" title="Trim end (seconds)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbAudioGain" type="number" min="0.1" max="3" step="0.1" value="1.0" title="Volume gain" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbAudioFadeIn" type="number" min="0" step="0.1" value="0.2" title="Fade in (s)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <input id="wbAudioFadeOut" type="number" min="0" step="0.1" value="0.3" title="Fade out (s)" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:rgba(15,23,42,0.8);color:#f8fafc;" />
+              <button type="button" id="wbApplyAudioBtn" class="btn-primary btn-sm">Apply Audio Edits</button>
+            </div>
+            <div style="margin-top:6px;color:#94a3b8;font-size:11px;">Attach any file (PDF, DOCX, XLSX, CSV, PNG/JPG/WebP, WAV, DXF, Code) and use controls above OR describe your edit below for AI-directed editing.</div>
           </div>
 
           <div id="attachmentTray" class="attachment-tray hidden"></div>
-
-          <textarea id="promptInput" class="prompt-input" rows="1" placeholder="Ask Octopine anything, attach any file, or pick a creation mode..."></textarea>
-
-          <div class="composer-toolbar">
-            <div class="toolbar-left">
-              <input type="file" id="fileInput" multiple hidden />
-              <button id="attachBtn" class="tool-btn" title="Attach Images, PDF, DOCX, XLSX, Audio, Video, DXF, ZIP, or Code">
-                <span>+ Attach</span>
-              </button>
-              <button id="webToggle" class="tool-toggle active" title="Toggle Live Web Search">Web</button>
-              <button id="mathToggle" class="tool-toggle active" title="Toggle Deterministic Math Engine">Math</button>
-              <button id="learnToggle" class="tool-toggle active" title="Toggle Auto-Learn Memory">Auto-Learn</button>
-            </div>
-
-            <div class="toolbar-right">
-              <button id="micBtn" class="icon-tool-btn" title="Whisper Voice Dictation">🎙</button>
-              <button id="liveOrbBtn" class="live-orb-btn" title="Octopine Live Voice + Video">◉ Live</button>
-              <button id="sendBtn" class="send-btn" title="Send (Enter)">↑</button>
-            </div>
+          <div class="composer-input-row">
+            <button id="attachBtn" class="icon-btn" title="Attach files">📎</button>
+            <input id="fileInput" type="file" multiple class="hidden" />
+            <textarea id="promptInput" rows="1" placeholder="Message Octopine... (try 'Play some music' or attach files)"></textarea>
+            <button id="micBtn" class="icon-btn" title="Voice Dictation (Whisper)">🎤</button>
+            <button id="sendBtn" class="btn-primary" title="Send">Send</button>
+          </div>
+          <div id="modeStrip" class="mode-strip" role="tablist" aria-label="Studio Modes">
+            <button class="mode-pill active" data-mode="chat">💬 Chat</button>
+            <button class="mode-pill" data-mode="agent">🕵️ Agent</button>
+            <button class="mode-pill" data-mode="image">🎨 Image</button>
+            <button class="mode-pill" data-mode="video">🎬 Video</button>
+            <button class="mode-pill" data-mode="music">🎵 Music</button>
+            <button class="mode-pill" data-mode="cad">📐 AutoCAD</button>
+            <button class="mode-pill" data-mode="fileedit">🛠️ File/PDF Edit</button>
+            <button class="mode-pill" data-mode="headedpdf">📄 Headed PDF</button>
+            <button class="mode-pill" data-mode="autoreset">🔄 Auto-Reset</button>
           </div>
         </div>
       </footer>
     </main>
   </div>
 
-  <!-- Full-Screen Drag & Drop Overlay -->
-  <div id="dropOverlay" class="drop-overlay hidden">
-    <div class="drop-box">
-      <div class="drop-icon">⬇</div>
-      <h3>Drop any file to analyze or edit</h3>
-      <p>Images, PDF, Word (.docx), Excel (.xlsx/.csv), Audio, Video, AutoCAD (.dxf), ZIP, or Code</p>
-    </div>
-  </div>
-
-  <!-- Octopine Live Voice + Video Modal -->
-  <div id="liveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Octopine Live Voice and Video">
-    <div class="live-modal-card">
-      <div class="live-modal-head">
-        <div class="live-title-wrap">
-          <span class="live-dot"></span>
-          <h2>Octopine Live — Voice &amp; Vision</h2>
-        </div>
-        <div class="live-head-controls">
-          <select id="liveVoiceSelect" class="select-compact">
-            <option value="asteria">Asteria</option>
-            <option value="orion">Orion</option>
-            <option value="luna">Luna</option>
-            <option value="zeus">Zeus</option>
-            <option value="athena">Athena</option>
-            <option value="arcas">Arcas</option>
-            <option value="helios">Helios</option>
-            <option value="stella">Stella</option>
-          </select>
-          <button id="liveCloseBtn" class="icon-btn" title="Close Octopine Live">✕</button>
-        </div>
-      </div>
-
-      <div class="live-stage">
-        <div class="live-video-pane">
-          <video id="liveVideoPreview" autoplay playsinline muted class="live-video hidden"></video>
-          <div id="liveVideoPlaceholder" class="live-video-placeholder">
-            <div class="live-orb-visual"></div>
-            <p>Enable <strong>Camera</strong> or <strong>Screen Share</strong> so Octopine can see in real time</p>
-          </div>
-          <div class="live-video-actions">
-            <button id="liveCamBtn" class="live-chip-btn">📷 Camera</button>
-            <button id="liveScreenBtn" class="live-chip-btn">🖥 Screen Share</button>
-            <button id="liveAskViewBtn" class="live-chip-btn accent hidden">👁 Ask About View</button>
-          </div>
-        </div>
-
-        <div class="live-audio-pane">
-          <canvas id="liveVisualizer" width="380" height="72" class="live-visualizer"></canvas>
-          <div id="liveStatusText" class="live-status">Ready — Hold Push-to-Talk or enable Auto-VAD</div>
-          <div id="liveTranscriptLog" class="live-transcript-log"></div>
-        </div>
-      </div>
-
-      <div class="live-controls-bar">
-        <button id="livePttBtn" class="live-ptt-btn">🎙 Hold to Talk (or Click)</button>
-        <button id="liveVadBtn" class="live-chip-btn">⚡ Auto-VAD: Off</button>
-        <button id="liveInterruptBtn" class="live-chip-btn danger">■ Interrupt</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Memory & Rules Modal -->
-  <div id="memoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Memory Vault and Pinned Rules">
+  <!-- Live Voice & Video Modal -->
+  <div id="liveModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
-      <div class="modal-head">
-        <h2>Memory Vault &amp; Pinned Rules</h2>
-        <button id="memoryCloseBtn" class="icon-btn">✕</button>
+      <div class="modal-header">
+        <h3>🎙️ Live Voice &amp; Video Session</h3>
+        <button class="icon-btn close-modal" data-close="liveModal">✕</button>
       </div>
-      <div class="modal-body-grid">
-        <div>
-          <h3>Memory Vault</h3>
-          <div class="inline-add">
-            <input id="newMemoryInput" type="text" placeholder="Add a fact or preference..." />
-            <button id="addMemoryBtn" class="btn-primary-sm">Add</button>
-          </div>
-          <ul id="memoryList" class="vault-list"></ul>
-        </div>
-        <div>
-          <h3>Pinned Rules</h3>
-          <div class="inline-add">
-            <input id="newRuleInput" type="text" placeholder="Add a permanent behavior rule..." />
-            <button id="addRuleBtn" class="btn-primary-sm">Add</button>
-          </div>
-          <ul id="rulesList" class="vault-list"></ul>
+      <div class="modal-body">
+        <video id="liveVideoPreview" autoplay muted playsinline style="width:100%;max-height:220px;background:#090d16;border-radius:10px;display:none;"></video>
+        <div id="liveStatusText" style="margin:10px 0;color:#94a3b8;">Ready to start live conversation.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="liveStartBtn" class="btn-primary">Start Voice Call</button>
+          <button id="liveCamBtn" class="btn-sm">Toggle Camera</button>
+          <button id="liveStopBtn" class="btn-sm">End Call</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Command Palette (Cmd/Ctrl+K) -->
-  <div id="cmdPalette" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
-    <div class="cmd-card">
-      <input id="cmdSearchInput" type="text" class="cmd-input" placeholder="Type a command or mode (e.g. Live, Agent, AutoCAD, PDF, Theme)..." />
-      <div id="cmdResults" class="cmd-results"></div>
+  <!-- Memory Modal -->
+  <div id="memoryModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🧠 Memory Vault</h3>
+        <button class="icon-btn close-modal" data-close="memoryModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="memoryList" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="memoryInput" type="text" placeholder="Add a remembered fact..." style="flex:1;" />
+          <button id="addMemoryBtn" class="btn-primary btn-sm">Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📌 Pinned System Rules</h3>
+        <button class="icon-btn close-modal" data-close="rulesModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="rulesList" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="ruleInput" type="text" placeholder="Add a persistent rule..." style="flex:1;" />
+          <button id="addRuleBtn" class="btn-primary btn-sm">Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal -->
+  <div id="cmdModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⌘ Command Palette</h3>
+        <button class="icon-btn close-modal" data-close="cmdModal">✕</button>
+      </div>
+      <div class="modal-body" id="cmdList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="exportModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📤 Export Conversation</h3>
+        <button class="icon-btn close-modal" data-close="exportModal">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-primary export-fmt-btn" data-fmt="md">Markdown (.md)</button>
+        <button class="btn-primary export-fmt-btn" data-fmt="json">JSON (.json)</button>
+        <button class="btn-primary export-fmt-btn" data-fmt="pdf">Headed PDF (.pdf)</button>
+        <button class="btn-primary export-fmt-btn" data-fmt="docx">Word (.docx)</button>
+      </div>
     </div>
   </div>
 

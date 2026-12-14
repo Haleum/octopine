@@ -201,20 +201,77 @@ async function runVisionAI(env, imageBase64, prompt) {
   }
 }
 
-async function runImageGen(env, prompt, steps = 4) {
-  try {
-    const out = await env.AI.run(MODEL_IMAGE_PRIMARY, { prompt, num_steps: Math.min(8, Math.max(1, steps)) });
-    if (out && typeof out.image === "string") {
-      return { imageBase64: out.image, mimeType: "image/png", modelUsed: MODEL_IMAGE_PRIMARY };
+function detectImageMimeFromBytes(bytes) {
+  if (bytes && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes && bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes && bytes.length >= 4 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) return "image/webp";
+  return "image/png";
+}
+
+function normalizeImageDataUrl(b64OrDataUrl) {
+  const s = String(b64OrDataUrl || "").trim();
+  if (!s) return null;
+  if (s.startsWith("data:image/")) {
+    const m = s.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+    return { imageBase64: s, mimeType: m ? m[1] : "image/png" };
+  }
+  const mimeType = s.startsWith("/9j/") ? "image/jpeg" : s.startsWith("UklGR") ? "image/webp" : "image/png";
+  return { imageBase64: `data:${mimeType};base64,${s}`, mimeType };
+}
+
+async function extractImageResult(out, modelUsed) {
+  if (!out) return null;
+  if (typeof out === "string") {
+    const norm = normalizeImageDataUrl(out);
+    return norm ? { ...norm, modelUsed } : null;
+  }
+  if (typeof out.image === "string") {
+    const norm = normalizeImageDataUrl(out.image);
+    return norm ? { ...norm, modelUsed } : null;
+  }
+  if (out.result && typeof out.result.image === "string") {
+    const norm = normalizeImageDataUrl(out.result.image);
+    return norm ? { ...norm, modelUsed } : null;
+  }
+  let bytes = null;
+  if (out instanceof ReadableStream) {
+    bytes = await streamToUint8Array(out);
+  } else if (typeof Response !== "undefined" && out instanceof Response) {
+    bytes = new Uint8Array(await out.arrayBuffer());
+  } else if (out instanceof ArrayBuffer) {
+    bytes = new Uint8Array(out);
+  } else if (ArrayBuffer.isView(out)) {
+    bytes = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+  }
+  if (bytes && bytes.length > 0) {
+    const mimeType = detectImageMimeFromBytes(bytes);
+    return { imageBase64: `data:${mimeType};base64,${uint8ArrayToBase64(bytes)}`, mimeType, modelUsed };
+  }
+  return null;
+}
+
+async function runImageGen(env, prompt, steps = 4, requestedModel = "") {
+  const candidates = [];
+  if (requestedModel && typeof requestedModel === "string" && requestedModel.startsWith("@cf/")) {
+    candidates.push(requestedModel);
+  }
+  if (!candidates.includes(MODEL_IMAGE_PRIMARY)) candidates.push(MODEL_IMAGE_PRIMARY);
+  if (!candidates.includes(MODEL_IMAGE_FALLBACK)) candidates.push(MODEL_IMAGE_FALLBACK);
+
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const payload = model.includes("flux")
+        ? { prompt, num_steps: Math.min(8, Math.max(1, Number(steps) || 4)) }
+        : { prompt };
+      const out = await env.AI.run(model, payload);
+      const parsed = await extractImageResult(out, model);
+      if (parsed && parsed.imageBase64) return parsed;
+    } catch (err) {
+      lastErr = err;
     }
-    if (out instanceof ReadableStream) {
-      const bytes = await streamToUint8Array(out);
-      return { imageBase64: uint8ArrayToBase64(bytes), mimeType: "image/png", modelUsed: MODEL_IMAGE_PRIMARY };
-    }
-  } catch {}
-  const fallback = await env.AI.run(MODEL_IMAGE_FALLBACK, { prompt });
-  const bytes = fallback instanceof ReadableStream ? await streamToUint8Array(fallback) : new Uint8Array(fallback);
-  return { imageBase64: uint8ArrayToBase64(bytes), mimeType: "image/png", modelUsed: MODEL_IMAGE_FALLBACK };
+  }
+  throw lastErr || new Error("Image generation returned empty output");
 }
 
 async function runTranscribe(env, audioBytes) {
@@ -559,7 +616,13 @@ async function handleTTS(request, env) {
   const text = String(body.text || "").slice(0, 1500);
   const speaker = VALID_SPEAKERS.has(body.speaker) ? body.speaker : "asteria";
   const out = await env.AI.run(MODEL_TTS, { text, speaker });
-  const bytes = out instanceof ReadableStream ? await streamToUint8Array(out) : new Uint8Array(out);
+  let bytes;
+  if (out instanceof ReadableStream) bytes = await streamToUint8Array(out);
+  else if (typeof Response !== "undefined" && out instanceof Response) bytes = new Uint8Array(await out.arrayBuffer());
+  else if (out instanceof ArrayBuffer) bytes = new Uint8Array(out);
+  else if (ArrayBuffer.isView(out)) bytes = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+  else if (out && typeof out.audio === "string") bytes = base64ToUint8Array(out.audio);
+  else bytes = new Uint8Array(out || 0);
   return jsonResponse({
     audioBase64: uint8ArrayToBase64(bytes),
     mimeType: "audio/mpeg",
@@ -570,7 +633,7 @@ async function handleTTS(request, env) {
 async function handleImage(request, env) {
   const body = await request.json();
   const prompt = String(body.prompt || "A detailed futuristic cityscape at dusk");
-  const out = await runImageGen(env, prompt, body.steps || 4);
+  const out = await runImageGen(env, prompt, body.steps || 4, body.model || "");
   return jsonResponse(out);
 }
 

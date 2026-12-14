@@ -247,7 +247,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (art.type === "image") {
-      const src = art.dataUrl || (art.imageBase64 ? `data:${art.mimeType || "image/png"};base64,${art.imageBase64}` : "");
+      const rawImg = art.dataUrl || art.imageBase64 || "";
+    const src = rawImg ? (rawImg.startsWith("data:") ? rawImg : `data:${art.mimeType || "image/png"};base64,${rawImg}`) : "";
       card.innerHTML = `
         <div style="margin-bottom:6px;"><strong>🎨 ${escHtml(art.title || "Generated Image")}</strong></div>
         ${src ? `<img src="${src}" alt="Generated image" style="max-width:100%;border-radius:10px;display:block;margin-bottom:8px;" />` : ""}
@@ -612,6 +613,7 @@ document.addEventListener("DOMContentLoaded", () => {
           body: JSON.stringify({ prompt: rawText })
         });
         const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        if (!data.imageBase64) throw new Error("Image generator returned an empty image.");
         pushAssistantMessage(thread, `Generated image for: *${rawText}*`, {
           meta: `Image Studio • ${data.modelUsed || ""}`,
           artifacts: [{ type: "image", title: rawText.slice(0, 40), imageBase64: data.imageBase64, mimeType: data.mimeType }]

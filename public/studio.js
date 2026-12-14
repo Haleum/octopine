@@ -966,7 +966,28 @@
     }
   }
 
+    function openMediaDb() {
+    return new Promise((res, rej) => {
+      if (typeof indexedDB === "undefined") return rej(new Error("No IndexedDB"));
+      const req = indexedDB.open("octopine_media", 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("videos")) req.result.createObjectStore("videos"); };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+  }
+  async function saveVideoBlob(id, blob) {
+    try { const db = await openMediaDb(); return await new Promise((r, j) => { const tx = db.transaction("videos", "readwrite"); tx.objectStore("videos").put(blob, id); tx.oncomplete = () => { db.close(); r(true); }; tx.onerror = () => { db.close(); j(tx.error); }; }); } catch { return false; }
+  }
+  async function getVideoBlob(id) {
+    try { const db = await openMediaDb(); return await new Promise((r, j) => { const tx = db.transaction("videos", "readonly"); const q = tx.objectStore("videos").get(id); q.onsuccess = () => { db.close(); r(q.result || null); }; q.onerror = () => { db.close(); j(q.error); }; }); } catch { return null; }
+  }
+  async function deleteVideoBlob(id) {
+    try { const db = await openMediaDb(); return await new Promise((r, j) => { const tx = db.transaction("videos", "readwrite"); tx.objectStore("videos").delete(id); tx.oncomplete = () => { db.close(); r(true); }; tx.onerror = () => { db.close(); j(tx.error); }; }); } catch { return false; }
+  }
   window.OctopineStudio = {
+    saveVideoBlob,
+    getVideoBlob,
+    deleteVideoBlob,
     downloadBlob,
     blobToBase64,
     arrayBufferToBase64,

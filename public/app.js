@@ -549,7 +549,7 @@ document.addEventListener("DOMContentLoaded", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: promptText, fileName: att.name, fileContent: att.textContent || "" })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     const editedText = data.editedContent || "";
     if (att.kind === "docx") {
       const docxBlob = await window.OctopineStudio.buildDocxBlob(att.name, editedText);
@@ -590,7 +590,7 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: rawText || "Warm chill music" })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         const score = data.score;
         const synth = await window.OctopineStudio.synthesizeMusic(score);
         pushAssistantMessage(thread, `Composed **${score.title || "Octopine Track"}** (${score.genre || "Studio"}, ${score.tempo} BPM, ${Math.round(synth.duration)}s).`, {
@@ -611,7 +611,7 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: rawText })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         pushAssistantMessage(thread, `Generated image for: *${rawText}*`, {
           meta: `Image Studio • ${data.modelUsed || ""}`,
           artifacts: [{ type: "image", title: rawText.slice(0, 40), imageBase64: data.imageBase64, mimeType: data.mimeType }]
@@ -622,11 +622,13 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: rawText })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         const vid = await window.OctopineStudio.renderVideoFromPlan(data.plan);
+        const videoId = "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+        if (vid.blob && window.OctopineStudio.saveVideoBlob) await window.OctopineStudio.saveVideoBlob(videoId, vid.blob);
         pushAssistantMessage(thread, `Rendered WebM video: **${data.plan?.title || "Video"}**`, {
           meta: `Video Studio • ${data.modelUsed || ""}`,
-          artifacts: [{ type: "video", title: data.plan?.title, videoUrl: vid.url }]
+          artifacts: [{ type: "video", title: data.plan?.title, videoId, videoUrl: vid.url }]
         });
       } else if (effectiveMode === "cad") {
         const res = await fetch("/api/cad", {
@@ -634,7 +636,7 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: rawText })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         pushAssistantMessage(thread, `Generated 2D AutoCAD R12 DXF & Blueprint: **${data.spec?.title || "CAD"}**`, {
           meta: `AutoCAD Studio • ${data.modelUsed || ""}`,
           artifacts: [{ type: "cad", title: data.spec?.title, dxf: data.dxf, scr: data.scr, svg: data.svg }]
@@ -652,7 +654,7 @@ document.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ goal: rawText })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         pushAssistantMessage(thread, data.reply || "No response.", {
           sources: data.sources || [],
           meta: `Agent • ${data.modelUsed || ""} • ${data.latencyMs || 0}ms`
@@ -672,7 +674,7 @@ document.addEventListener("DOMContentLoaded", () => {
             autoLearn: state.autoLearn
           })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
         if (Array.isArray(data.learnedFacts) && data.learnedFacts.length) {
           state.memory = Array.from(new Set([...state.memory, ...data.learnedFacts]));
           saveJson(KEYS.MEMORY, state.memory);
@@ -878,6 +880,122 @@ document.addEventListener("DOMContentLoaded", () => {
       $("exportModal")?.classList.add("hidden");
     });
   });
+
+
+  function setupMic() {
+    if (!el.micBtn) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, listening = false;
+    el.micBtn.addEventListener("click", () => {
+      if (!SR) return toast("Speech recognition is not supported in this browser.", "error");
+      if (listening && rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.continuous = false; rec.interimResults = false; rec.lang = "en-US";
+      rec.onstart = () => { listening = true; el.micBtn.classList.add("active"); el.micBtn.setAttribute("aria-pressed", "true"); };
+      rec.onresult = (ev) => {
+        const t = Array.from(ev.results).map((r) => r[0]?.transcript || "").join(" ").trim();
+        if (t) { const c = el.promptInput.value.trim(); el.promptInput.value = c ? c + " " + t : t; el.promptInput.dispatchEvent(new Event("input")); el.promptInput.focus(); }
+      };
+      rec.onerror = (ev) => toast("Mic error: " + (ev.error || "permission denied"), "error");
+      rec.onend = () => { listening = false; el.micBtn.classList.remove("active"); el.micBtn.setAttribute("aria-pressed", "false"); };
+      try { rec.start(); } catch (e) { toast("Could not start microphone: " + e.message, "error"); }
+    });
+  }
+  function renderListModal(listId, arr, key, emptyMsg) {
+    const list = $(listId);
+    if (!list) return;
+    if (!arr.length) { list.innerHTML = '<div class="muted" style="padding:8px 0;">' + emptyMsg + '</div>'; return; }
+    list.innerHTML = arr.map((item, idx) =>
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><span>' + escHtml(item) + '</span><button class="btn-secondary" data-del="' + idx + '" style="padding:3px 8px;font-size:12px;">Delete</button></div>'
+    ).join("");
+    list.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
+      arr.splice(Number(b.dataset.del), 1); saveJson(key, arr); renderListModal(listId, arr, key, emptyMsg);
+    }));
+  }
+  function setupMemoryAndRules() {
+    const bind = (inId, btnId, openBtn, listId, arr, key, emptyMsg) => {
+      const inp = $(inId), btn = $(btnId);
+      const add = () => { const v = (inp?.value || "").trim(); if (!v) return; if (!arr.includes(v)) { arr.push(v); saveJson(key, arr); } inp.value = ""; renderListModal(listId, arr, key, emptyMsg); };
+      btn?.addEventListener("click", add);
+      inp?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+      openBtn?.addEventListener("click", () => renderListModal(listId, arr, key, emptyMsg));
+      renderListModal(listId, arr, key, emptyMsg);
+    };
+    bind("memoryInput", "addMemoryBtn", el.memoryBtn, "memoryList", state.memory, KEYS.MEMORY, "No saved memory facts yet.");
+    bind("ruleInput", "addRuleBtn", el.rulesBtn, "rulesList", state.rules, KEYS.RULES, "No custom rules added yet.");
+  }
+  function setupCommandPalette() {
+    const inp = $("cmdSearchInput"), list = $("cmdList");
+    if (!list) return;
+    const cmds = [
+      ["New Chat", () => createNewChat()], ["Mode: Chat", () => setMode("chat")],
+      ["Mode: Agent", () => setMode("agent")], ["Mode: Image", () => setMode("image")],
+      ["Mode: Video", () => setMode("video")], ["Mode: Music", () => setMode("music")],
+      ["Mode: CAD", () => setMode("cad")], ["Open Memory", () => el.memoryBtn?.click()],
+      ["Open Rules", () => el.rulesBtn?.click()], ["Open Live Mode", () => el.liveBtn?.click()]
+    ];
+    const render = (q = "") => {
+      const t = q.trim().toLowerCase(), f = cmds.filter(([l]) => !t || l.toLowerCase().includes(t));
+      list.innerHTML = f.length ? f.map(([l], i) => '<button class="btn-secondary" data-cmd="' + i + '" style="width:100%;text-align:left;padding:8px 10px;margin-bottom:6px;">' + escHtml(l) + '</button>').join("") : '<div class="muted">No matching commands.</div>';
+      list.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", () => { el.cmdModal?.classList.add("hidden"); f[Number(b.dataset.cmd)][1](); }));
+    };
+    const openCmd = () => { el.cmdModal?.classList.remove("hidden"); if (inp) { inp.value = ""; setTimeout(() => inp.focus(), 30); } render(""); };
+    inp?.addEventListener("input", () => render(inp.value));
+    el.cmdBtn?.addEventListener("click", openCmd);
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); !el.cmdModal?.classList.contains("hidden") ? el.cmdModal.classList.add("hidden") : openCmd(); }
+      else if (e.key === "Escape") document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+    });
+    render("");
+  }
+
+  function setupLiveMode() {
+    const startBtn = $("liveStartBtn"), stopBtn = $("liveStopBtn"), camBtn = $("liveCamBtn"),
+      vid = $("liveVideoPreview"), statusEl = $("liveStatusText");
+    if (!startBtn || !stopBtn) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, camStream = null, active = false, speaking = false;
+    const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+    const stopCam = () => { if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; } if (vid) vid.srcObject = null; };
+    const stopAll = () => { active = false; speaking = false; try { rec?.stop(); } catch {} rec = null; try { window.speechSynthesis?.cancel(); } catch {} stopCam(); setStatus("Live session stopped."); };
+    camBtn?.addEventListener("click", async () => {
+      if (camStream) { stopCam(); setStatus(active ? "Listening (camera off)..." : "Camera off."); return; }
+      if (!navigator.mediaDevices?.getUserMedia) return setStatus("Camera API not supported in this browser.");
+      try { camStream = await navigator.mediaDevices.getUserMedia({ video: true }); if (vid) vid.srcObject = camStream; setStatus(active ? "Camera on • Listening..." : "Camera preview ready."); }
+      catch (e) { setStatus("Camera permission denied: " + (e.message || e.name)); }
+    });
+    const speak = (text) => {
+      if (!("speechSynthesis" in window) || !text) { speaking = false; if (active) startRec(); return; }
+      speaking = true; try { rec?.stop(); } catch {}
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.slice(0, 600));
+      u.onend = u.onerror = () => { speaking = false; if (active) { setStatus("Listening..."); startRec(); } };
+      setStatus("Speaking reply..."); window.speechSynthesis.speak(u);
+    };
+    const startRec = () => {
+      if (!active || speaking) return;
+      rec = new SR(); rec.continuous = true; rec.interimResults = false; rec.lang = "en-US";
+      rec.onresult = async (ev) => {
+        const txt = Array.from(ev.results).slice(ev.resultIndex).map((r) => r[0]?.transcript || "").join(" ").trim();
+        if (!txt || !active) return;
+        setStatus("Heard: " + txt + " • Thinking...");
+        try {
+          const th = getActiveThread();
+          const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: txt, threadId: th.id, history: th.messages.slice(-8).map((m) => ({ role: m.role, content: m.content })), memory: state.memory, rules: state.rules, tier: state.tier }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Chat failed");
+          speak(data.reply || "Done.");
+        } catch (err) { setStatus("Error: " + err.message); }
+      };
+      rec.onerror = (ev) => { if (ev.error === "not-allowed") { active = false; setStatus("Microphone permission denied."); } };
+      rec.onend = () => { if (active && !speaking) try { rec.start(); } catch {} };
+      try { rec.start(); } catch (e) { setStatus("Could not start mic: " + e.message); }
+    };
+    startBtn.addEventListener("click", () => { if (!SR) return setStatus("Speech recognition is not supported in this browser."); active = true; setStatus("Listening... Speak now."); startRec(); });
+    stopBtn.addEventListener("click", stopAll);
+    el.liveModal?.addEventListener("click", (e) => { if (e.target === el.liveModal || e.target.closest(".close-modal")) stopAll(); });
+  }
 
   // Init
   document.documentElement.setAttribute("data-theme", state.theme);

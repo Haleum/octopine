@@ -1,4 +1,4 @@
-const MODEL_INSTANT = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL_INSTANT = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MODEL_BALANCED = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MODEL_DEEP_PRIMARY = "@cf/qwen/qwq-32b";
 const MODEL_DEEP_FALLBACK = "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b";
@@ -157,11 +157,19 @@ function extractThinkAndClean(rawText) {
 }
 
 async function runTextAI(env, model, messages, max_tokens = 2500, temperature = 0.25) {
-  const res = await env.AI.run(model, { messages, max_tokens, temperature });
-  if (typeof res === "string") return res;
-  if (res && typeof res.response === "string") return res.response;
-  if (res?.choices?.[0]?.message?.content) return res.choices[0].message.content;
-  return JSON.stringify(res || "");
+  let res;
+  try {
+    res = await env.AI.run(model, { messages, max_tokens, temperature });
+  } catch (err) {
+    const fallbackModel = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+    if (model !== fallbackModel) {
+      res = await env.AI.run(fallbackModel, { messages, max_tokens, temperature });
+    } else {
+      throw err;
+    }
+  }
+  const raw = res?.response ?? res?.reply ?? res?.text ?? res?.choices?.[0]?.message?.content ?? res;
+  return typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
 }
 
 async function runVisionAI(env, imageBase64, prompt) {
@@ -233,51 +241,62 @@ function extractJsonObject(text) {
   return null;
 }
 
-function buildProceduralMusic(prompt) {
+function shouldUseWebSearch(query, liveWeb) {
+  if (!liveWeb) return false;
+  const t = String(query || "").trim().toLowerCase();
+  if (!t || isSimpleConversational(t)) return false;
+  if (/^(add more|more |make it|give me|send |try again|remix|change |regenerate|redo|continue|go on|keep going|shorter|longer|faster|slower|louder|quieter|darker|brighter|better|fix |update |edit )/i.test(t)) return false;
+  if (/\b(bass|base|treble|song|track|beat|music|audio|midi|wav|image|picture|photo|video|cad|blueprint|dxf|pdf)\b/i.test(t) && !/\b(who is|what is|when did|where is|history of|define|explain)\b/i.test(t)) return false;
+  return /\b(who is|who was|who are|what is|what are|what was|when did|when was|where is|where are|latest|news|price of|population|capital of|weather|define|explain|history of|today's date|current date)\b/i.test(t);
+}
+
+function parseMusicIntent(prompt, prev, bassBoost, trebleBoost) {
   const p = String(prompt || "").toLowerCase();
-  const isLofi = /lofi|chill|study|rain|jazz|ambient|sleep|calm|soft/.test(p);
-  const isEdm = /edm|techno|house|dance|club|electro|synthwave|upbeat|fast/.test(p);
-  const isSad = /sad|melancholy|emotional|piano|ballad/.test(p);
-  const tempo = isEdm ? 124 : isLofi ? 78 : isSad ? 72 : 96;
-  const key = isSad ? "Am" : isLofi ? "Fmaj7" : isEdm ? "Em" : "Cmaj7";
-  const chords = isLofi
-    ? [[53, 57, 60, 64], [50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59]]
-    : isEdm
-    ? [[52, 55, 59, 64], [48, 52, 55, 60], [50, 54, 57, 62], [47, 51, 54, 59]]
-    : [[48, 52, 55, 59], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67]];
-  const scale = isEdm ? [64, 67, 69, 71, 74, 76] : [60, 62, 64, 67, 69, 72, 74, 76];
-  const bars = 8;
-  const melody = [];
-  for (let b = 0; b < bars; b++) {
-    const baseChord = chords[b % chords.length];
-    for (let step = 0; step < 4; step++) {
-      const note = step === 0 ? baseChord[2] + 12 : scale[(b * 3 + step * 2) % scale.length];
-      melody.push({
-        beat: b * 4 + step,
-        midi: note,
-        duration: step === 3 ? 1.0 : 0.75,
-        velocity: step === 0 ? 0.85 : 0.65
-      });
+  const hasB = /\b(bass|base|sub|low end|low-end|punchy|heavy)\b/i.test(p);
+  const hasT = /\b(treble|bright|crisp|hi-hat|hihat|sparkle|highs|high-end)\b/i.test(p);
+  const more = /\b(more|boost|increase|add|extra|heavy|louder|pump|max)\b/i.test(p);
+  let bassBoostDb = Number.isFinite(Number(bassBoost)) ? Number(bassBoost) : (Number(prev?.bassBoostDb) || 0);
+  let trebleBoostDb = Number.isFinite(Number(trebleBoost)) ? Number(trebleBoost) : (Number(prev?.trebleBoostDb) || 0);
+  if (hasB) bassBoostDb = more ? Math.max(bassBoostDb, 10) : Math.max(bassBoostDb, 6);
+  if (hasT) trebleBoostDb = more ? Math.max(trebleBoostDb, 8) : Math.max(trebleBoostDb, 5);
+  let tempoDelta = /\b(faster|upbeat|energetic|speed up|quicker)\b/i.test(p) ? 16 : (/\b(slower|chill|relax|calm|slow down|downtempo)\b/i.test(p) ? -14 : 0);
+  let genreHint = null;
+  if (/\b(lofi|lo-fi|chillhop)\b/i.test(p)) genreHint = "Lofi Chill";
+  else if (/\b(synthwave|cyberpunk|retro|80s|outrun)\b/i.test(p)) genreHint = "Cyberpunk Synthwave";
+  else if (/\b(house|edm|club|dance|techno)\b/i.test(p)) genreHint = "Deep House";
+  else if (/\b(piano|ambient|cinematic|peaceful)\b/i.test(p)) genreHint = "Ambient Piano";
+  else if (/\b(trap|hip hop|hip-hop|hiphop|rap|808)\b/i.test(p)) genreHint = "Bass Trap";
+  else if (/\b(jazz|nu-jazz|funk|soul|groove|rock)\b/i.test(p)) genreHint = "Nu-Jazz Groove";
+  return { bassBoostDb, trebleBoostDb, tempoDelta, genreHint };
+}
+
+function buildProceduralMusic(prompt, opts = {}) {
+  const { previousTrack = null, bassBoost, trebleBoost, variationSeed } = opts;
+  const intent = parseMusicIntent(prompt, previousTrack, bassBoost, trebleBoost);
+  const seed = Number(variationSeed) || Math.floor(Math.random() * 100000);
+  const presets = [
+    { title: "Midnight Lofi Tape", genre: "Lofi Chill", bpm: 84, key: "F Minor", drums: "lofi", chords: [[53,56,60,63],[49,53,56,60],[51,55,58,62],[48,51,55,58]], scale: [53,55,56,58,60,61,63,65,68,70] },
+    { title: "Neon Grid Runner", genre: "Cyberpunk Synthwave", bpm: 118, key: "D Minor", drums: "four_on_floor", chords: [[50,53,57],[46,50,53],[48,52,55],[45,48,52]], scale: [50,52,53,55,57,58,60,62,65,69] },
+    { title: "Velvet Horizon", genre: "Deep House", bpm: 124, key: "A Minor", drums: "four_on_floor", chords: [[57,60,64,67],[53,57,60,64],[55,59,62,65],[52,55,59,62]], scale: [57,59,60,62,64,65,67,69,72,74] },
+    { title: "Glass Rain Reverie", genre: "Ambient Piano", bpm: 76, key: "G Major", drums: "ambient", chords: [[55,59,62,66],[52,55,59,62],[48,52,55,59],[50,54,57,60]], scale: [55,57,59,62,64,66,67,71,74,76] },
+    { title: "Subwoofer District", genre: "Bass Trap", bpm: 140, key: "C Minor", drums: "trap", chords: [[48,51,55],[44,48,51],[46,50,53],[43,46,50]], scale: [48,50,51,53,55,56,58,60,63,67] },
+    { title: "Espresso Boulevard", genre: "Nu-Jazz Groove", bpm: 96, key: "E Minor", drums: "groove", chords: [[52,55,59,62],[57,60,64,67],[54,57,60,64],[59,63,66,69]], scale: [52,54,55,57,59,60,62,64,67,71] }
+  ];
+  let p = intent.genreHint ? presets.find(x => x.genre === intent.genreHint) : (previousTrack?.genre ? presets.find(x => x.genre === previousTrack.genre) : null);
+  if (!p) p = presets[(seed + Math.floor(Math.random() * presets.length)) % presets.length];
+  const bpm = Math.max(64, Math.min(168, (Number(previousTrack?.bpm || previousTrack?.tempo) || p.bpm) + intent.tempoDelta));
+  const bars = 4, totalBeats = 16, chords = [], melody = [], bass = [];
+  for (let i = 0; i < bars; i++) {
+    const ch = p.chords[i % p.chords.length]; chords.push({ beat: i * 4, duration: 4, notes: ch });
+    const root = ch[0] - 12, bv = intent.bassBoostDb > 0 ? 0.96 : 0.82;
+    bass.push({ beat: i * 4, midi: root, duration: 1.5, velocity: bv }, { beat: i * 4 + 2, midi: root + ((i + seed) % 2 === 0 ? 0 : 7), duration: 1.5, velocity: bv * 0.92 });
+    if (intent.bassBoostDb >= 8 || p.drums === "trap") bass.push({ beat: i * 4 + 3.25, midi: root, duration: 0.75, velocity: 0.95 });
+    for (let s = 0; s < 4; s++) {
+      const idx = (seed + i * 3 + s * 2 + Math.floor(Math.random() * 3)) % p.scale.length;
+      melody.push({ beat: i * 4 + s + (s % 2 ? 0.5 : 0), midi: p.scale[idx] + 12, duration: s === 3 ? 0.9 : 0.55, velocity: intent.trebleBoostDb > 0 ? 0.86 : 0.72 });
     }
   }
-  const bass = [];
-  for (let b = 0; b < bars; b++) {
-    const root = chords[b % chords.length][0] - 12;
-    bass.push({ beat: b * 4, midi: root, duration: 1.75, velocity: 0.9 });
-    bass.push({ beat: b * 4 + 2, midi: root + 7, duration: 1.5, velocity: 0.75 });
-  }
-  return {
-    title: prompt ? String(prompt).slice(0, 48) : "Octopine Studio Track",
-    genre: isLofi ? "Lo-Fi Chill" : isEdm ? "Synthwave / Electronic" : isSad ? "Ambient Piano" : "Modern Groove",
-    tempo,
-    key,
-    bars,
-    durationSeconds: Math.min(16, Math.max(12, Math.round((bars * 4 * 60) / tempo))),
-    chords: chords.map((notes, idx) => ({ beat: idx * 4, duration: 4, notes })),
-    melody,
-    bass,
-    drumStyle: isLofi ? "lofi" : isEdm ? "four_on_floor" : "groove"
-  };
+  return { title: previousTrack?.title ? previousTrack.title + " (Remix)" : p.title, genre: p.genre, bpm, tempo: bpm, key: previousTrack?.key || p.key, bars, totalBeats, durationSeconds: Number(((totalBeats * 60) / bpm).toFixed(1)), bassBoostDb: intent.bassBoostDb, trebleBoostDb: intent.trebleBoostDb, chords, melody, bass, drums: p.drums, drumStyle: p.drums };
 }
 
 function fmtNum(n) {
@@ -397,7 +416,7 @@ async function handleChat(request, env) {
   }
 
   let sources = [];
-  if (webSearch && !conversational && lastUserMsg) {
+  if (shouldUseWebSearch(lastUserMsg, webSearch)) {
     sources = await searchWeb(lastUserMsg);
   }
 
@@ -408,7 +427,8 @@ async function handleChat(request, env) {
     "2. ANTI-HALLUCINATION RULE: NEVER pretend to perform an action you did not actually execute. NEVER say 'Playing music...', 'I have generated your image...', 'I have edited your PDF...', or 'Here is your audio...' in plain text. Only discuss real outputs from tools/studios that actually ran, or clearly guide the user to the appropriate studio/mode.",
     "3. For simple or casual questions, reply in a crisp, warm, natural 1-2 sentences.",
     "4. For complex technical, coding, analytical, or academic questions, provide a thorough, concrete, well-structured Markdown response with exact code, formulas, edge cases, and clear step-by-step reasoning.",
-    "5. Use proper Markdown headings, fenced code blocks with language tags, and cleanly indented lists."
+    "5. Use proper Markdown headings, fenced code blocks with language tags, and cleanly indented lists.",
+    "6. You have built-in native studios for Music, Image, Video, AutoCAD, and PDF/File Editing. Never say \"I don't have the capability to produce or share audio files\" or pretend to edit audio in plain text."
   ];
 
   if (voiceMode) {
@@ -461,26 +481,26 @@ async function handleChat(request, env) {
 
   if (tier === "instant" || conversational) {
     modelUsed = MODEL_INSTANT;
-    rawOut = await runTextAI(env, MODEL_INSTANT, llmMessages, conversational ? 512 : 1536, 0.3);
+    rawOut = await runTextAI(env, MODEL_INSTANT, llmMessages, 512, 0.4);
   } else if (tier === "deep") {
     modelUsed = MODEL_DEEP_PRIMARY;
     try {
-      rawOut = await runTextAI(env, MODEL_DEEP_PRIMARY, llmMessages, 3500, 0.25);
+      rawOut = await runTextAI(env, MODEL_DEEP_PRIMARY, llmMessages, 2048, 0.3);
     } catch {
       modelUsed = MODEL_DEEP_FALLBACK;
-      rawOut = await runTextAI(env, MODEL_DEEP_FALLBACK, llmMessages, 3500, 0.25);
+      rawOut = await runTextAI(env, MODEL_DEEP_FALLBACK, llmMessages, 2048, 0.3);
     }
   } else if (tier === "max") {
     modelUsed = MODEL_MAX_PRIMARY;
     try {
-      rawOut = await runTextAI(env, MODEL_MAX_PRIMARY, llmMessages, 3500, 0.25);
+      rawOut = await runTextAI(env, MODEL_MAX_PRIMARY, llmMessages, 2048, 0.3);
     } catch {
       modelUsed = MODEL_MAX_FALLBACK;
-      rawOut = await runTextAI(env, MODEL_MAX_FALLBACK, llmMessages, 3500, 0.25);
+      rawOut = await runTextAI(env, MODEL_MAX_FALLBACK, llmMessages, 2048, 0.3);
     }
   } else {
     modelUsed = MODEL_BALANCED;
-    rawOut = await runTextAI(env, MODEL_BALANCED, llmMessages, 2500, 0.25);
+    rawOut = await runTextAI(env, MODEL_BALANCED, llmMessages, 1024, 0.6);
   }
 
   const { think, clean } = extractThinkAndClean(rawOut);
@@ -512,11 +532,14 @@ async function handleAgent(request, env) {
 
   const sys = "You are Octopine Autonomous Agent. Synthesize a thorough, well-cited, actionable report using the provided web sources. Lead directly with the key findings.";
   const user = `Goal: ${goal}\n\nSources:\n${sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.snippet}`).join("\n\n")}`;
-  const raw = await runTextAI(env, MODEL_BALANCED, [{ role: "system", content: sys }, { role: "user", content: user }], 2500, 0.25);
+  const raw = await runTextAI(env, MODEL_BALANCED, [{ role: "system", content: sys }, { role: "user", content: user }], 2500, 0.1);
   const { clean } = extractThinkAndClean(raw);
+  const replyCandidate = clean || raw;
+  const replyNorm = typeof replyCandidate === "string" ? replyCandidate : (replyCandidate?.response ?? replyCandidate?.reply ?? replyCandidate?.text ?? replyCandidate?.choices?.[0]?.message?.content ?? JSON.stringify(replyCandidate, null, 2));
+  const safeReply = typeof replyNorm === "string" ? replyNorm : JSON.stringify(replyNorm, null, 2);
 
   return jsonResponse({
-    reply: clean || raw,
+    reply: safeReply,
     steps,
     sources,
     modelUsed: MODEL_BALANCED,
@@ -553,29 +576,25 @@ async function handleImage(request, env) {
 
 async function handleMusic(request, env) {
   const body = await request.json();
-  const prompt = String(body.prompt || "Warm lo-fi chill beat");
-  const sys = `You are a music composer. Output ONLY valid JSON (no markdown) for a 12-16 second multi-track piece matching the prompt.
-Schema:
-{
-  "title": "string",
-  "genre": "string",
-  "tempo": 75-130,
-  "key": "string",
-  "bars": 8,
-  "chords": [{"beat": 0, "duration": 4, "notes": [48,52,55,59]}],
-  "melody": [{"beat": 0, "midi": 64, "duration": 0.75, "velocity": 0.8}],
-  "bass": [{"beat": 0, "midi": 36, "duration": 1.5, "velocity": 0.9}],
-  "drumStyle": "lofi" | "four_on_floor" | "groove"
-}`;
+  const prompt = String(body.prompt || "Warm ambient electronic groove").trim();
+  const previousTrack = body.previousTrack && typeof body.previousTrack === "object" ? body.previousTrack : null;
+  const { bassBoost, trebleBoost } = body;
+  const variationSeed = body.variationSeed ?? Date.now();
+  const intent = parseMusicIntent(prompt, previousTrack, bassBoost, trebleBoost);
+  const sys = `You are a music producer AI. Return ONLY valid JSON (no markdown) with fields: title, genre, bpm (64-168), key, bassBoostDb (0-14), trebleBoostDb (0-12), totalBeats (16), drums ("lofi"|"four_on_floor"|"groove"|"trap"|"ambient"), chords ([{beat,duration,notes}]), melody ([{beat,midi,duration,velocity}]), bass ([{beat,midi,duration,velocity}]). Interpret typos naturally ("base" means "bass"). Evolve previousTrack if provided. Detected EQ intent: bassBoostDb=${intent.bassBoostDb}, trebleBoostDb=${intent.trebleBoostDb}, tempoDelta=${intent.tempoDelta}, genreHint=${intent.genreHint || "any"}.`;
+  const usr = previousTrack ? `Prompt: ${prompt}\nPrevious track: ${JSON.stringify({ title: previousTrack.title, genre: previousTrack.genre, bpm: previousTrack.bpm || previousTrack.tempo, key: previousTrack.key, bassBoostDb: previousTrack.bassBoostDb || 0, trebleBoostDb: previousTrack.trebleBoostDb || 0 })}\nSeed: ${variationSeed}` : `Prompt: ${prompt}\nSeed: ${variationSeed}`;
   let score = null;
   try {
-    const raw = await runTextAI(env, MODEL_BALANCED, [{ role: "system", content: sys }, { role: "user", content: prompt }], 1400, 0.35);
-    const parsed = extractJsonObject(raw);
-    if (parsed && Array.isArray(parsed.melody) && parsed.melody.length >= 4 && Array.isArray(parsed.chords)) {
-      score = parsed;
+    const raw = await runTextAI(env, MODEL_BALANCED, [{ role: "system", content: sys }, { role: "user", content: usr }], 1600, 0.85);
+    const p = extractJsonObject(raw);
+    if (p && Array.isArray(p.chords) && Array.isArray(p.melody) && p.chords.length > 0) {
+      const bpm = Math.max(64, Math.min(168, Number(p.bpm || p.tempo) || 100));
+      const totalBeats = Number(p.totalBeats) || ((Number(p.bars) || 4) * 4);
+      const drums = String(p.drums || p.drumStyle || "groove");
+      score = { ...p, bpm, tempo: bpm, totalBeats, bars: Math.max(1, Math.round(totalBeats / 4)), durationSeconds: Number(((totalBeats * 60) / bpm).toFixed(1)), bassBoostDb: Math.max(intent.bassBoostDb, Number(p.bassBoostDb) || 0), trebleBoostDb: Math.max(intent.trebleBoostDb, Number(p.trebleBoostDb) || 0), drums, drumStyle: drums };
     }
   } catch {}
-  if (!score) score = buildProceduralMusic(prompt);
+  if (!score) score = buildProceduralMusic(prompt, { previousTrack, bassBoost, trebleBoost, variationSeed });
   return jsonResponse({ score, modelUsed: MODEL_BALANCED });
 }
 

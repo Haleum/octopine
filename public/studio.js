@@ -294,7 +294,17 @@
     // Master bus + gentle stereo delay/reverb tail
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.75, 0);
-    masterGain.connect(ctx.destination);
+    const lowShelf = ctx.createBiquadFilter();
+  lowShelf.type = "lowshelf";
+  lowShelf.frequency.value = 120;
+  lowShelf.gain.value = bassBoostDb;
+  const highShelf = ctx.createBiquadFilter();
+  highShelf.type = "highshelf";
+  highShelf.frequency.value = 4500;
+  highShelf.gain.value = trebleBoostDb;
+  masterGain.connect(lowShelf);
+  lowShelf.connect(highShelf);
+  highShelf.connect(ctx.destination);
 
     const delayL = ctx.createDelay(1.0);
     const delayR = ctx.createDelay(1.0);
@@ -359,7 +369,7 @@
       osc.frequency.setValueAtTime(freq, start);
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(2800, start);
+      filter.frequency.setValueAtTime(2800 + Math.max(0, trebleBoostDb) * 280, start);
       filter.frequency.exponentialRampToValueAtTime(900, start + dur);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, start);
@@ -388,7 +398,9 @@
       filter.frequency.setValueAtTime(320, start);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+      const bassPeak = 0.22 + (bassBoostDb > 0 ? Math.min(0.22, bassBoostDb * 0.018) : 0);
+    g.gain.exponentialRampToValueAtTime(bassPeak, start + 0.02);
+    if (bassBoostDb > 0) { const sub = ctx.createOscillator(); const sg = ctx.createGain(); sub.type = "sine"; sub.frequency.setValueAtTime(freq * 0.5, start); sg.gain.setValueAtTime(0.0001, start); sg.gain.exponentialRampToValueAtTime(Math.min(0.28, 0.1 + bassBoostDb * 0.015), start + 0.02); sg.gain.exponentialRampToValueAtTime(0.0001, start + dur); sub.connect(sg); sg.connect(masterGain); sub.start(start); sub.stop(start + dur + 0.05); }
       g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
       osc.connect(filter);
       filter.connect(g);
@@ -444,7 +456,8 @@
       hf.type = "highpass";
       hf.frequency.value = 6500;
       const hg = ctx.createGain();
-      hg.gain.setValueAtTime(step % 2 === 0 ? 0.05 : 0.03, t);
+      const hatScale = trebleBoostDb > 0 ? 1 + Math.min(0.8, trebleBoostDb * 0.06) : 1;
+      hg.gain.setValueAtTime((step % 2 === 0 ? 0.05 : 0.03) * hatScale, t);
       hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
       hSrc.connect(hf);
       hf.connect(hg);

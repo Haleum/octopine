@@ -447,10 +447,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function pushAssistantMessage(thread, content, extra = {}) {
+    const raw = typeof content === "string" ? content : (content?.response ?? content?.reply ?? content?.text ?? content?.choices?.[0]?.message?.content ?? JSON.stringify(content, null, 2));
+    const safeContent = typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
     thread.messages.push({
       id: "m_" + Date.now(),
       role: "assistant",
-      content,
+      content: safeContent,
       think: extra.think || "",
       meta: extra.meta || "",
       sources: extra.sources || [],

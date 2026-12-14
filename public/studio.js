@@ -26,7 +26,7 @@
     let binary = "";
     const chunk = 0x8000;
     for (let i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
     }
     return btoa(binary);
   }
@@ -34,58 +34,38 @@
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        const res = String(reader.result || "");
-        resolve(res.includes(",") ? res.split(",")[1] : res);
-      };
+      reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
   }
 
-  function resizeImageFileToJpeg(file, maxDim = 1024, quality = 0.82) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        let w = img.naturalWidth || img.width;
-        let h = img.naturalHeight || img.height;
-        if (w > maxDim || h > maxDim) {
-          const ratio = Math.min(maxDim / w, maxDim / h);
-          w = Math.round(w * ratio);
-          h = Math.round(h * ratio);
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.onerror = (e) => {
-        URL.revokeObjectURL(url);
-        reject(e);
-      };
-      img.src = url;
+  async function resizeImageFileToJpeg(file, maxDim = 1024) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ""));
+      r.onerror = reject;
+      r.readAsDataURL(file);
     });
+    const img = await loadImageEl(dataUrl);
+    let w = img.naturalWidth || img.width;
+    let h = img.naturalHeight || img.height;
+    if (w > maxDim || h > maxDim) {
+      const scale = Math.min(maxDim / w, maxDim / h);
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    const jpegUrl = canvas.toDataURL("image/jpeg", 0.86);
+    return { dataUrl: jpegUrl, base64: jpegUrl.split(",")[1] || "" };
   }
 
-  function encodeWav16kMono(float32Samples, sampleRate) {
-    const targetRate = 16000;
-    let samples = float32Samples;
-    if (sampleRate !== targetRate) {
-      const ratio = sampleRate / targetRate;
-      const newLen = Math.max(1, Math.floor(float32Samples.length / ratio));
-      samples = new Float32Array(newLen);
-      for (let i = 0; i < newLen; i++) {
-        samples[i] = float32Samples[Math.min(float32Samples.length - 1, Math.floor(i * ratio))];
-      }
-    }
-    const buffer = new ArrayBuffer(44 + samples.length * 2);
-    const view = new DataView(buffer);
+  function encodeWav16kMono(samples, sampleRate = 16000) {
+    const buf = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buf);
     const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
     writeStr(0, "RIFF");
     view.setUint32(4, 36 + samples.length * 2, true);
@@ -94,230 +74,201 @@
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
     view.setUint16(22, 1, true);
-    view.setUint32(24, targetRate, true);
-    view.setUint32(28, targetRate * 2, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
     view.setUint16(32, 2, true);
     view.setUint16(34, 16, true);
     writeStr(36, "data");
     view.setUint32(40, samples.length * 2, true);
     let offset = 44;
-    for (let i = 0; i < samples.length; i++) {
+    for (let i = 0; i < samples.length; i++, offset += 2) {
       const s = Math.max(-1, Math.min(1, samples[i]));
       view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      offset += 2;
     }
-    return new Blob([buffer], { type: "audio/wav" });
+    return new Blob([buf], { type: "audio/wav" });
   }
 
   async function audioBlobToWavBase64(blob) {
-    try {
-      const arr = await blob.arrayBuffer();
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
-      const decoded = await ctx.decodeAudioData(arr);
-      const ch0 = decoded.getChannelData(0);
-      const mono = new Float32Array(ch0.length);
-      if (decoded.numberOfChannels > 1) {
-        const ch1 = decoded.getChannelData(1);
-        for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
-      } else {
-        mono.set(ch0);
-      }
-      await ctx.close();
-      const wavBlob = encodeWav16kMono(mono, decoded.sampleRate);
-      return await blobToBase64(wavBlob);
-    } catch {
-      return await blobToBase64(blob);
-    }
-  }
-
-  function extractVideoKeyframe(file) {
-    return new Promise((resolve) => {
-      const video = document.createElement("video");
-      video.muted = true;
-      video.playsInline = true;
-      const url = URL.createObjectURL(file);
-      video.onloadeddata = () => {
-        video.currentTime = Math.min(1.0, (video.duration || 1) * 0.25);
-      };
-      video.onseeked = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          const w = Math.min(960, video.videoWidth || 640);
-          const h = Math.round(w * ((video.videoHeight || 360) / (video.videoWidth || 640)));
-          canvas.width = w;
-          canvas.height = h;
-          canvas.getContext("2d").drawImage(video, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-          URL.revokeObjectURL(url);
-          resolve(dataUrl);
-        } catch {
-          URL.revokeObjectURL(url);
-          resolve(null);
-        }
-      };
-      video.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      video.src = url;
-    });
+    const arr = await blob.arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(arr);
+    const targetRate = 16000;
+    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * targetRate), targetRate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    ctx.close().catch(() => {});
+    const wavBlob = encodeWav16kMono(rendered.getChannelData(0), targetRate);
+    return await blobToBase64(wavBlob);
   }
 
   async function readAnyFile(file) {
     const name = file.name || "file";
-    const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "txt";
+    const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+    const type = file.type || "";
 
-    if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext) || file.type.startsWith("image/")) {
-      const imageDataUrl = await resizeImageFileToJpeg(file, 1024, 0.82);
-      return { name, ext, type: "image", imageDataUrl, textContent: `[Image: ${name}]`, size: file.size };
+    if (type.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "gif"].includes(ext)) {
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result || ""));
+        r.onerror = reject;
+        r.readAsDataURL(file);
+      });
+      const resized = await resizeImageFileToJpeg(file, 1024);
+      return {
+        name,
+        ext,
+        kind: "image",
+        mimeType: type || `image/${ext || "png"}`,
+        dataUrl: rawDataUrl,
+        imageBase64: resized.base64
+      };
     }
 
-    if (ext === "pdf") {
-      const arrayBuffer = await file.arrayBuffer();
+    if (ext === "pdf" || type === "application/pdf") {
+      const buf = await file.arrayBuffer();
       let textContent = "";
-      let pageCount = 0;
-      if (window.pdfjsLib) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-          "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-        const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
-        pageCount = pdf.numPages;
-        const parts = [];
-        for (let p = 1; p <= Math.min(pdf.numPages, 30); p++) {
-          const page = await pdf.getPage(p);
-          const tc = await page.getTextContent();
-          parts.push(`[Page ${p}]\n` + tc.items.map((it) => it.str).join(" "));
-        }
-        textContent = parts.join("\n\n");
-      }
-      return { name, ext, type: "pdf", arrayBuffer, pageCount, textContent: textContent || `[PDF: ${name}]`, size: file.size };
-    }
-
-    if (ext === "docx" && window.mammoth) {
-      const arrayBuffer = await file.arrayBuffer();
-      const res = await window.mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) });
-      return { name, ext, type: "docx", arrayBuffer, textContent: res.value || "", size: file.size };
-    }
-
-    if (["xlsx", "xls", "csv"].includes(ext) && window.XLSX) {
-      const arrayBuffer = await file.arrayBuffer();
-      const wb = window.XLSX.read(arrayBuffer.slice(0), { type: "array" });
-      const sheets = wb.SheetNames.map((sn) => `### Sheet: ${sn}\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn]));
-      return { name, ext, type: "spreadsheet", arrayBuffer, textContent: sheets.join("\n\n"), size: file.size };
-    }
-
-    if (["mp3", "wav", "m4a", "ogg", "webm", "mp4"].includes(ext) || file.type.startsWith("audio/") || file.type.startsWith("video/")) {
-      let imageDataUrl = null;
-      if (ext === "mp4" || ext === "webm" || file.type.startsWith("video/")) {
-        imageDataUrl = await extractVideoKeyframe(file);
-      }
-      let transcript = "";
+      let pageCount = 1;
       try {
-        const b64 = await audioBlobToWavBase64(file);
-        const res = await fetch("/api/transcribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audioBase64: b64 })
-        });
-        const data = await res.json();
-        transcript = data.text || "";
+        if (window.pdfjsLib) {
+          if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+          }
+          const pdf = await window.pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+          pageCount = pdf.numPages || 1;
+          const pages = [];
+          for (let p = 1; p <= Math.min(pageCount, 20); p++) {
+            const page = await pdf.getPage(p);
+            const tc = await page.getTextContent();
+            pages.push(`[Page ${p}]\n` + tc.items.map((it) => it.str).join(" "));
+          }
+          textContent = pages.join("\n\n");
+        }
       } catch {}
-      return {
-        name, ext,
-        type: imageDataUrl ? "video" : "audio",
-        imageDataUrl,
-        textContent: transcript ? `[Audio/Video Transcript of ${name}]:\n${transcript}` : `[Media file: ${name}]`,
-        size: file.size
-      };
+      return { name, ext: "pdf", kind: "pdf", arrayBuffer: buf, pageCount, textContent };
     }
 
-    if (ext === "zip" && window.JSZip) {
-      const arrayBuffer = await file.arrayBuffer();
-      const zip = await window.JSZip.loadAsync(arrayBuffer);
-      const entries = [];
-      for (const [path, obj] of Object.entries(zip.files)) {
-        if (!obj.dir) entries.push(path);
+    if (ext === "docx") {
+      const buf = await file.arrayBuffer();
+      let textContent = "";
+      if (window.mammoth) {
+        try {
+          const res = await window.mammoth.extractRawText({ arrayBuffer: buf.slice(0) });
+          textContent = res.value || "";
+        } catch {}
       }
-      return {
-        name, ext, type: "zip", arrayBuffer,
-        textContent: `[ZIP Archive: ${name} (${entries.length} files)]\n` + entries.slice(0, 80).join("\n"),
-        size: file.size
-      };
+      return { name, ext: "docx", kind: "docx", arrayBuffer: buf, textContent };
+    }
+
+    if (["xlsx", "xls", "csv"].includes(ext)) {
+      const buf = await file.arrayBuffer();
+      let textContent = "";
+      let columns = [];
+      let sampleRows = [];
+      if (window.XLSX) {
+        try {
+          const wb = window.XLSX.read(buf.slice(0), { type: "array" });
+          const firstSheet = wb.SheetNames[0];
+          const ws = wb.Sheets[firstSheet];
+          const rows = window.XLSX.utils.sheet_to_json(ws, { defval: "" });
+          if (rows.length) {
+            columns = Object.keys(rows[0]);
+            sampleRows = rows.slice(0, 10);
+          }
+          textContent = window.XLSX.utils.sheet_to_csv(ws).slice(0, 12000);
+        } catch {}
+      }
+      return { name, ext, kind: "sheet", arrayBuffer: buf, columns, sampleRows, textContent };
+    }
+
+    if (["wav", "mp3", "ogg", "m4a"].includes(ext) || type.startsWith("audio/")) {
+      const buf = await file.arrayBuffer();
+      return { name, ext: ext || "wav", kind: "audio", arrayBuffer: buf, textContent: `[Audio file: ${name}, ${Math.round(buf.byteLength / 1024)} KB]` };
     }
 
     const textContent = await file.text();
-    return { name, ext, type: "text", textContent, size: file.size };
+    return { name, ext: ext || "txt", kind: "text", textContent };
   }
 
   function midiToFreq(midi) {
     return 440 * Math.pow(2, (Number(midi) - 69) / 12);
   }
 
-  function audioBufferToWavBlob(audioBuffer) {
-    const numCh = audioBuffer.numberOfChannels;
-    const rate = audioBuffer.sampleRate;
-    const len = audioBuffer.length;
-    const dataBytes = len * numCh * 2;
-    const buffer = new ArrayBuffer(44 + dataBytes);
-    const view = new DataView(buffer);
-    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  function audioBufferToWavBlob(buffer) {
+    const numChannels = buffer.numberOfChannels;
+    const sampleRate = buffer.sampleRate;
+    const numSamples = buffer.length;
+    const bytesPerSample = 2;
+    const blockAlign = numChannels * bytesPerSample;
+    const dataLength = numSamples * blockAlign;
+    const arrayBuffer = new ArrayBuffer(44 + dataLength);
+    const view = new DataView(arrayBuffer);
+
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
     writeStr(0, "RIFF");
-    view.setUint32(4, 36 + dataBytes, true);
+    view.setUint32(4, 36 + dataLength, true);
     writeStr(8, "WAVE");
     writeStr(12, "fmt ");
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
-    view.setUint16(22, numCh, true);
-    view.setUint32(24, rate, true);
-    view.setUint32(28, rate * numCh * 2, true);
-    view.setUint16(32, numCh * 2, true);
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * blockAlign, true);
+    view.setUint16(32, blockAlign, true);
     view.setUint16(34, 16, true);
     writeStr(36, "data");
-    view.setUint32(40, dataBytes, true);
+    view.setUint32(40, dataLength, true);
+
     const channels = [];
-    for (let c = 0; c < numCh; c++) channels.push(audioBuffer.getChannelData(c));
+    for (let ch = 0; ch < numChannels; ch++) channels.push(buffer.getChannelData(ch));
+
     let offset = 44;
-    for (let i = 0; i < len; i++) {
-      for (let c = 0; c < numCh; c++) {
-        const s = Math.max(-0.98, Math.min(0.98, channels[c][i]));
-        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    for (let i = 0; i < numSamples; i++) {
+      for (let ch = 0; ch < numChannels; ch++) {
+        const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
         offset += 2;
       }
     }
-    return new Blob([buffer], { type: "audio/wav" });
+    return new Blob([arrayBuffer], { type: "audio/wav" });
   }
 
   function buildMidiBlob(score) {
-    const bpm = Number(score.bpm) || 110;
-    const usPerBeat = Math.round(60000000 / bpm);
+    const tempo = Math.max(50, Math.min(180, Number(score.tempo) || 92));
+    const mpqn = Math.round(60000000 / tempo);
     const ppq = 480;
     const events = [];
-    const addNote = (beat, dur, note, vel = 90) => {
-      const start = Math.max(0, Math.round(beat * ppq));
-      const end = Math.max(start + 60, Math.round((beat + dur) * ppq));
-      const n = Math.min(127, Math.max(0, Math.round(note)));
-      events.push({ tick: start, data: [0x90, n, Math.min(127, Math.round(vel))] });
-      events.push({ tick: end, data: [0x80, n, 0] });
-    };
-    (score.melody || []).forEach((m) => addNote(m.beat, m.duration || 0.5, m.note, (m.velocity || 0.8) * 110));
-    (score.bass || []).forEach((b) => addNote(b.beat, b.duration || 0.75, b.note, (b.velocity || 0.8) * 105));
-    (score.chords || []).forEach((c) => (c.notes || []).forEach((n) => addNote(c.beat, c.duration || 2, n, 72)));
+
+    events.push({ tick: 0, bytes: [0xff, 0x51, 0x03, (mpqn >> 16) & 0xff, (mpqn >> 8) & 0xff, mpqn & 0xff] });
+    for (const n of (score.melody || [])) {
+      const startTick = Math.max(0, Math.round((Number(n.beat) || 0) * ppq));
+      const durTick = Math.max(60, Math.round((Number(n.duration) || 0.75) * ppq));
+      const midi = Math.max(24, Math.min(108, Math.round(Number(n.midi) || 60)));
+      const vel = Math.max(30, Math.min(127, Math.round((Number(n.velocity) || 0.8) * 110)));
+      events.push({ tick: startTick, bytes: [0x90, midi, vel] });
+      events.push({ tick: startTick + durTick, bytes: [0x80, midi, 0] });
+    }
     events.sort((a, b) => a.tick - b.tick);
 
-    const trackBytes = [
-      0x00, 0xff, 0x51, 0x03,
-      (usPerBeat >> 16) & 0xff, (usPerBeat >> 8) & 0xff, usPerBeat & 0xff
-    ];
+    const trackBytes = [];
+    const pushVlq = (v) => {
+      let buf = [v & 0x7f];
+      while ((v >>= 7) > 0) buf.unshift((v & 0x7f) | 0x80);
+      trackBytes.push(...buf);
+    };
     let lastTick = 0;
     for (const ev of events) {
-      let delta = ev.tick - lastTick;
+      pushVlq(ev.tick - lastTick);
       lastTick = ev.tick;
-      const vlq = [];
-      vlq.push(delta & 0x7f);
-      while ((delta >>= 7) > 0) vlq.unshift((delta & 0x7f) | 0x80);
-      trackBytes.push(...vlq, ...ev.data);
+      trackBytes.push(...ev.bytes);
     }
-    trackBytes.push(0x00, 0xff, 0x2f, 0x00);
+    pushVlq(0);
+    trackBytes.push(0xff, 0x2f, 0x00);
 
     const header = [
       0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
@@ -329,87 +280,183 @@
     return new Blob([new Uint8Array([...header, ...trackBytes])], { type: "audio/midi" });
   }
 
-  async function synthesizeMusic(score) {
-    const bpm = Number(score.bpm) || 110;
-    const beatSec = 60 / bpm;
-    const totalBeats = Number(score.totalBeats) || 16;
-    const durationSec = totalBeats * beatSec + 1.2;
+  async function synthesizeMusic(rawScore) {
+    const score = rawScore || {};
+    const tempo = Math.max(60, Math.min(160, Number(score.tempo) || 92));
+    const secPerBeat = 60 / tempo;
+    const bars = Math.max(4, Math.min(12, Number(score.bars) || 8));
+    const totalBeats = bars * 4;
+    const durationSec = Math.min(16, Math.max(12, totalBeats * secPerBeat + 1.2));
     const sampleRate = 44100;
-    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const ctx = new OfflineCtx(2, Math.ceil(durationSec * sampleRate), sampleRate);
+    const totalSamples = Math.floor(sampleRate * durationSec);
+    const ctx = new OfflineAudioContext(2, totalSamples, sampleRate);
 
-    const master = ctx.createGain();
-    master.gain.value = 0.65;
-    master.connect(ctx.destination);
+    // Master bus + gentle stereo delay/reverb tail
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.75, 0);
+    masterGain.connect(ctx.destination);
 
-    function playTone(freq, start, dur, type, vol, panVal = 0) {
-      if (!Number.isFinite(freq) || freq <= 0) return;
+    const delayL = ctx.createDelay(1.0);
+    const delayR = ctx.createDelay(1.0);
+    delayL.delayTime.value = secPerBeat * 0.375;
+    delayR.delayTime.value = secPerBeat * 0.5;
+    const delayGain = ctx.createGain();
+    delayGain.gain.value = 0.22;
+    const merger = ctx.createChannelMerger(2);
+    delayL.connect(merger, 0, 0);
+    delayR.connect(merger, 0, 1);
+    merger.connect(delayGain);
+    delayGain.connect(masterGain);
+
+    // 1. Warm layered stereo synth pads (chords)
+    const chords = Array.isArray(score.chords) && score.chords.length
+      ? score.chords
+      : [{ beat: 0, duration: 4, notes: [48, 52, 55, 59] }, { beat: 4, duration: 4, notes: [53, 57, 60, 64] }];
+    for (let rep = 0; rep < Math.ceil(totalBeats / (chords.length * 4)); rep++) {
+      chords.forEach((ch, idx) => {
+        const beat = (rep * chords.length + idx) * 4;
+        if (beat >= totalBeats - 1) return;
+        const start = beat * secPerBeat;
+        const dur = Math.min(durationSec - start - 0.1, (Number(ch.duration) || 4) * secPerBeat);
+        if (dur <= 0.1) return;
+        for (const midi of (ch.notes || [48, 52, 55])) {
+          const freq = midiToFreq(midi);
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          osc1.type = "triangle";
+          osc2.type = "sine";
+          osc1.frequency.setValueAtTime(freq, start);
+          osc2.frequency.setValueAtTime(freq * 1.003, start);
+          const filter = ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(1100, start);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.exponentialRampToValueAtTime(0.055, start + 0.18);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(g);
+          g.connect(masterGain);
+          g.connect(delayL);
+          osc1.start(start);
+          osc2.start(start);
+          osc1.stop(start + dur + 0.05);
+          osc2.stop(start + dur + 0.05);
+        }
+      });
+    }
+
+    // 2. Expressive melody + arpeggiated shimmer
+    for (const n of (score.melody || [])) {
+      const start = (Number(n.beat) || 0) * secPerBeat;
+      if (start >= durationSec - 0.3) continue;
+      const dur = Math.min(durationSec - start - 0.05, Math.max(0.2, (Number(n.duration) || 0.75) * secPerBeat));
+      const freq = midiToFreq(n.midi || 64);
+      const vel = Math.max(0.2, Math.min(1, Number(n.velocity) || 0.75));
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      osc.type = type;
+      osc.type = "triangle";
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(vol, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.08, dur));
-      osc.connect(gain);
-      if (panner) {
-        panner.pan.value = panVal;
-        gain.connect(panner);
-        panner.connect(master);
-      } else {
-        gain.connect(master);
-      }
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2800, start);
+      filter.frequency.exponentialRampToValueAtTime(900, start + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.14 * vel, start + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(masterGain);
+      g.connect(delayL);
+      g.connect(delayR);
       osc.start(start);
       osc.stop(start + dur + 0.05);
     }
 
-    (score.chords || []).forEach((c) => {
-      const st = (c.beat || 0) * beatSec;
-      const dur = (c.duration || 4) * beatSec;
-      (c.notes || []).forEach((n, idx) => {
-        playTone(midiToFreq(n), st, dur, "triangle", 0.11, (idx - 1) * 0.25);
-      });
-    });
+    // 3. Deep warm bass
+    for (const b of (score.bass || [])) {
+      const start = (Number(b.beat) || 0) * secPerBeat;
+      if (start >= durationSec - 0.3) continue;
+      const dur = Math.min(durationSec - start - 0.05, Math.max(0.25, (Number(b.duration) || 1.2) * secPerBeat));
+      const freq = midiToFreq(b.midi || 36);
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, start);
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(320, start);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(masterGain);
+      osc.start(start);
+      osc.stop(start + dur + 0.05);
+    }
 
-    (score.bass || []).forEach((b) => {
-      playTone(midiToFreq(b.note), (b.beat || 0) * beatSec, (b.duration || 0.75) * beatSec, "sawtooth", 0.18 * (b.velocity || 0.8), 0);
-    });
+    // 4. Punchy synthesized drums
+    const noiseLen = Math.floor(sampleRate * 0.12);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) nd[i] = Math.random() * 2 - 1;
 
-    (score.melody || []).forEach((m) => {
-      playTone(midiToFreq(m.note), (m.beat || 0) * beatSec, (m.duration || 0.5) * beatSec, "sine", 0.24 * (m.velocity || 0.8), 0.15);
-    });
-
-    (score.drums || []).forEach((d) => {
-      const st = (d.beat || 0) * beatSec;
-      if (d.type === "kick") {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.frequency.setValueAtTime(140, st);
-        osc.frequency.exponentialRampToValueAtTime(42, st + 0.14);
-        g.gain.setValueAtTime(0.45, st);
-        g.gain.exponentialRampToValueAtTime(0.001, st + 0.18);
-        osc.connect(g); g.connect(master);
-        osc.start(st); osc.stop(st + 0.2);
-      } else if (d.type === "snare" || d.type === "hihat") {
-        const bufSize = Math.floor(sampleRate * (d.type === "snare" ? 0.14 : 0.05));
-        const noiseBuf = ctx.createBuffer(1, bufSize, sampleRate);
-        const data = noiseBuf.getChannelData(0);
-        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
-        const src = ctx.createBufferSource();
-        src.buffer = noiseBuf;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(d.type === "snare" ? 0.18 : 0.08, st);
-        g.gain.exponentialRampToValueAtTime(0.001, st + (d.type === "snare" ? 0.13 : 0.045));
-        src.connect(g); g.connect(master);
-        src.start(st);
+    for (let beat = 0; beat < totalBeats; beat += 0.5) {
+      const t = beat * secPerBeat;
+      if (t >= durationSec - 0.25) break;
+      const step = Math.round(beat * 2) % 8;
+      // Kick on 0, 3, 4 (or 0, 2, 4, 6 for four_on_floor)
+      const isKick = score.drumStyle === "four_on_floor" ? step % 2 === 0 : (step === 0 || step === 3 || step === 4);
+      if (isKick) {
+        const kOsc = ctx.createOscillator();
+        kOsc.type = "sine";
+        kOsc.frequency.setValueAtTime(140, t);
+        kOsc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+        const kg = ctx.createGain();
+        kg.gain.setValueAtTime(0.32, t);
+        kg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        kOsc.connect(kg);
+        kg.connect(masterGain);
+        kOsc.start(t);
+        kOsc.stop(t + 0.18);
       }
-    });
+      // Snare on 2, 6
+      if (step === 2 || step === 6) {
+        const sSrc = ctx.createBufferSource();
+        sSrc.buffer = noiseBuf;
+        const sf = ctx.createBiquadFilter();
+        sf.type = "bandpass";
+        sf.frequency.value = 1800;
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.16, t);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        sSrc.connect(sf);
+        sf.connect(sg);
+        sg.connect(masterGain);
+        sSrc.start(t);
+      }
+      // Crisp hi-hat on every 8th
+      const hSrc = ctx.createBufferSource();
+      hSrc.buffer = noiseBuf;
+      const hf = ctx.createBiquadFilter();
+      hf.type = "highpass";
+      hf.frequency.value = 6500;
+      const hg = ctx.createGain();
+      hg.gain.setValueAtTime(step % 2 === 0 ? 0.05 : 0.03, t);
+      hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      hSrc.connect(hf);
+      hf.connect(hg);
+      hg.connect(masterGain);
+      hSrc.start(t);
+    }
 
     const rendered = await ctx.startRendering();
     const wavBlob = audioBufferToWavBlob(rendered);
     const midiBlob = buildMidiBlob(score);
-    return { wavBlob, midiBlob, audioBuffer: rendered };
+    const wavUrl = URL.createObjectURL(wavBlob);
+    return { wavBlob, midiBlob, wavUrl, duration: rendered.duration };
   }
 
   function loadImageEl(src) {
@@ -422,167 +469,221 @@
   }
 
   async function renderVideoFromPlan(plan, onProgress) {
-    const scenes = (plan.scenes || []).slice(0, 3);
-    const frames = [];
-    for (let i = 0; i < scenes.length; i++) {
-      if (onProgress) onProgress(i + 1, scenes.length, `Generating Scene ${i + 1}/${scenes.length}...`);
-      const res = await fetch("/api/image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: scenes[i].imagePrompt, steps: 4 })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.dataUrl) throw new Error(data.error || `Scene ${i + 1} failed`);
-      const img = await loadImageEl(data.dataUrl);
-      frames.push({ img, dataUrl: data.dataUrl, scene: scenes[i] });
-    }
-
-    if (onProgress) onProgress(scenes.length, scenes.length, "Rendering HD Video...");
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 960;
-    canvas.height = 540;
-    const ctx = canvas.getContext("2d");
-
-    const codecs = [
-      "video/webm;codecs=vp9",
-      "video/webm;codecs=vp8",
-      "video/webm",
-      "video/mp4"
+    const scenes = Array.isArray(plan?.scenes) && plan.scenes.length ? plan.scenes : [
+      { duration: 2.5, bgTop: "#0b1120", bgBottom: "#1e1b4b", accent: "#38bdf8", title: "Octopine Video", subtitle: "Studio Render", motion: "particles" }
     ];
-    const mimeType = codecs.find((c) => window.MediaRecorder && MediaRecorder.isTypeSupported(c)) || "";
-    const stream = canvas.captureStream(24);
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const fps = Number(plan?.fps) || 24;
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 405;
+    const ctx = canvas.getContext("2d");
+    const stream = canvas.captureStream(fps);
+    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+    const recorder = new MediaRecorder(stream, { mimeType: mime });
     const chunks = [];
     recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
-    const donePromise = new Promise((resolve) => {
-      let resolved = false;
-      const finish = () => {
-        if (!resolved) {
-          resolved = true;
-          resolve(new Blob(chunks, { type: mimeType || "video/webm" }));
-        }
+    const done = new Promise((resolve) => {
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: "video/webm" });
+        resolve({ blob, url: URL.createObjectURL(blob) });
       };
-      recorder.onstop = finish;
-      setTimeout(finish, 11000);
     });
 
-    recorder.start(150);
-    const sceneDurationMs = 2000;
-    const totalMs = frames.length * sceneDurationMs;
-    const startTime = performance.now();
+    recorder.start();
+    const totalDur = scenes.reduce((acc, s) => acc + (Number(s.duration) || 2.5), 0);
+    let elapsed = 0;
 
-    await new Promise((resolve) => {
-      const timer = setInterval(() => {
-        const elapsed = performance.now() - startTime;
-        if (elapsed >= totalMs) {
-          clearInterval(timer);
-          resolve();
-          return;
-        }
-        const idx = Math.min(frames.length - 1, Math.floor(elapsed / sceneDurationMs));
-        const localT = (elapsed % sceneDurationMs) / sceneDurationMs;
-        const { img, scene } = frames[idx];
-
-        ctx.fillStyle = "#050811";
+    for (let sIdx = 0; sIdx < scenes.length; sIdx++) {
+      const sc = scenes[sIdx];
+      const dur = Number(sc.duration) || 2.5;
+      const frames = Math.max(10, Math.round(dur * fps));
+      for (let f = 0; f < frames; f++) {
+        const p = f / frames;
+        const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        grad.addColorStop(0, sc.bgTop || "#090d16");
+        grad.addColorStop(1, sc.bgBottom || "#1e293b");
+        ctx.fillStyle = grad;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        const zoom = scene.motion === "zoom_out" ? (1.16 - 0.14 * localT) : (1.0 + 0.14 * localT);
-        const panX = scene.motion === "pan_right" ? (-24 + 48 * localT) : scene.motion === "pan_left" ? (24 - 48 * localT) : 0;
-        const dw = canvas.width * zoom;
-        const dh = canvas.height * zoom;
-        const dx = (canvas.width - dw) / 2 + panX;
-        const dy = (canvas.height - dh) / 2;
-        ctx.drawImage(img, dx, dy, dw, dh);
-
-        if (localT < 0.12 && idx > 0) {
-          ctx.fillStyle = `rgba(5, 8, 17, ${1 - localT / 0.12})`;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = sc.accent || "#38bdf8";
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 6; k++) {
+          ctx.globalAlpha = 0.18 + 0.1 * Math.sin(p * Math.PI * 2 + k);
+          ctx.beginPath();
+          ctx.arc(360 + Math.cos(p * 3 + k) * 180, 202 + Math.sin(p * 2 + k) * 90, 22 + k * 14, 0, Math.PI * 2);
+          ctx.stroke();
         }
-
-        ctx.fillStyle = "rgba(7, 9, 15, 0.72)";
-        ctx.fillRect(28, canvas.height - 76, canvas.width - 56, 48);
-        ctx.fillStyle = "#22d3ee";
-        ctx.fillRect(28, canvas.height - 76, 4, 48);
+        ctx.globalAlpha = 1;
         ctx.fillStyle = "#f8fafc";
-        ctx.font = "600 18px Inter, sans-serif";
-        ctx.fillText(String(scene.caption || scene.title || "").slice(0, 64), 46, canvas.height - 46);
-      }, 41);
-    });
+        ctx.font = "bold 30px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(String(sc.title || "Octopine Studio"), 360, 195);
+        ctx.fillStyle = sc.accent || "#38bdf8";
+        ctx.font = "16px Inter, sans-serif";
+        ctx.fillText(String(sc.subtitle || ""), 360, 232);
 
-    if (recorder.state !== "inactive") recorder.stop();
-    const videoBlob = await donePromise;
-    return { videoBlob, frames: frames.map((f) => ({ dataUrl: f.dataUrl, title: f.scene.title })) };
+        elapsed += 1 / fps;
+        if (onProgress) onProgress(Math.min(99, Math.round((elapsed / totalDur) * 100)));
+        await new Promise((r) => setTimeout(r, Math.round(1000 / fps)));
+      }
+    }
+    recorder.stop();
+    if (onProgress) onProgress(100);
+    return await done;
   }
 
-  async function editPdfWithSpec(arrayBuffers, spec) {
-    if (!window.PDFLib) throw new Error("pdf-lib not loaded yet.");
-    const { PDFDocument, rgb, degrees, StandardFonts } = window.PDFLib;
-    const baseDoc = await PDFDocument.load(arrayBuffers[0].slice(0));
-
-    for (let i = 1; i < arrayBuffers.length; i++) {
-      const extraDoc = await PDFDocument.load(arrayBuffers[i].slice(0));
-      const copied = await baseDoc.copyPages(extraDoc, extraDoc.getPageIndices());
-      copied.forEach((p) => baseDoc.addPage(p));
-    }
-
-    if (Array.isArray(spec.keepPages) && spec.keepPages.length > 0) {
-      const keepSet = new Set(spec.keepPages.map((n) => Number(n) - 1));
-      const total = baseDoc.getPageCount();
-      for (let i = total - 1; i >= 0; i--) {
-        if (!keepSet.has(i)) baseDoc.removePage(i);
-      }
-    } else if (Array.isArray(spec.deletePages) && spec.deletePages.length > 0) {
-      const delSet = new Set(spec.deletePages.map((n) => Number(n) - 1));
-      const total = baseDoc.getPageCount();
-      for (let i = total - 1; i >= 0; i--) {
-        if (delSet.has(i) && baseDoc.getPageCount() > 1) baseDoc.removePage(i);
-      }
-    }
-
-    const font = await baseDoc.embedFont(StandardFonts.HelveticaBold);
-    const pages = baseDoc.getPages();
-
-    if (Array.isArray(spec.rotatePages)) {
-      for (const r of spec.rotatePages) {
-        const idx = Number(r.page) - 1;
-        if (pages[idx]) {
-          const cur = pages[idx].getRotation().angle || 0;
-          pages[idx].setRotation(degrees((cur + Number(r.degrees || 90)) % 360));
+  function parsePageRanges(specStr, totalPages) {
+    const s = String(specStr || "").trim().toLowerCase();
+    if (!s || s === "all") return Array.from({ length: totalPages }, (_, i) => i);
+    const indices = new Set();
+    for (const part of s.split(",")) {
+      const p = part.trim();
+      if (!p) continue;
+      if (p.includes("-")) {
+        const [a, b] = p.split("-").map((x) => parseInt(x.trim(), 10));
+        if (Number.isFinite(a) && Number.isFinite(b)) {
+          const start = Math.max(1, Math.min(a, b));
+          const end = Math.min(totalPages, Math.max(a, b));
+          for (let i = start; i <= end; i++) indices.add(i - 1);
         }
+      } else {
+        const n = parseInt(p, 10);
+        if (Number.isFinite(n) && n >= 1 && n <= totalPages) indices.add(n - 1);
+      }
+    }
+    return Array.from(indices).sort((a, b) => a - b);
+  }
+
+  async function applyPdfOperations(pdfArrayBuffer, operations) {
+    if (!window.PDFLib) throw new Error("pdf-lib not loaded yet.");
+    const { PDFDocument, rgb, StandardFonts, degrees } = window.PDFLib;
+    let pdfDoc = await PDFDocument.load(pdfArrayBuffer.slice(0));
+    const applied = [];
+
+    for (const op of (operations || [])) {
+      const kind = String(op.op || "").toLowerCase();
+      if (kind === "extract_pages" && op.pages) {
+        const keep = parsePageRanges(op.pages, pdfDoc.getPageCount());
+        if (keep.length) {
+          const next = await PDFDocument.create();
+          const copied = await next.copyPages(pdfDoc, keep);
+          copied.forEach((p) => next.addPage(p));
+          pdfDoc = next;
+          applied.push(`Extracted pages (${op.pages})`);
+        }
+      } else if (kind === "delete_pages" && op.pages) {
+        const del = new Set(parsePageRanges(op.pages, pdfDoc.getPageCount()));
+        const keep = Array.from({ length: pdfDoc.getPageCount() }, (_, i) => i).filter((i) => !del.has(i));
+        if (keep.length) {
+          const next = await PDFDocument.create();
+          const copied = await next.copyPages(pdfDoc, keep);
+          copied.forEach((p) => next.addPage(p));
+          pdfDoc = next;
+          applied.push(`Deleted pages (${op.pages})`);
+        }
+      } else if (kind === "rotate") {
+        const deg = Number(op.degrees) || 90;
+        const targets = parsePageRanges(op.pages || "all", pdfDoc.getPageCount());
+        for (const idx of targets) {
+          const page = pdfDoc.getPage(idx);
+          const cur = page.getRotation().angle || 0;
+          page.setRotation(degrees((cur + deg) % 360));
+        }
+        applied.push(`Rotated ${op.pages || "all"} pages by ${deg}°`);
       }
     }
 
-    pages.forEach((page) => {
-      const { width, height } = page.getSize();
-      if (spec.header) {
-        page.drawRectangle({ x: 0, y: height - 34, width, height: 34, color: rgb(0.06, 0.09, 0.16) });
-        page.drawText(String(spec.header).slice(0, 90), {
-          x: 24, y: height - 22, size: 11, font, color: rgb(0.95, 0.97, 1)
-        });
-      }
-      if (spec.watermark) {
-        page.drawText(String(spec.watermark).slice(0, 40), {
-          x: width * 0.18, y: height * 0.45, size: 42, font,
-          color: rgb(0.85, 0.15, 0.25), opacity: 0.24, rotate: degrees(32)
-        });
-      }
-    });
+    const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const total = pdfDoc.getPageCount();
 
-    if (Array.isArray(spec.addText)) {
-      for (const t of spec.addText) {
-        const idx = Math.max(0, (Number(t.page) || 1) - 1);
-        if (pages[idx] && t.text) {
-          pages[idx].drawText(String(t.text), {
-            x: Number(t.x) || 40, y: Number(t.y) || 40, size: 12, font, color: rgb(0.1, 0.2, 0.6)
+    for (const op of (operations || [])) {
+      const kind = String(op.op || "").toLowerCase();
+      if (kind === "header" && op.text) {
+        for (let i = 0; i < total; i++) {
+          const page = pdfDoc.getPage(i);
+          const { width, height } = page.getSize();
+          page.drawRectangle({ x: 0, y: height - 34, width, height: 34, color: rgb(0.06, 0.09, 0.16), opacity: 0.9 });
+          page.drawText(String(op.text), { x: 24, y: height - 22, size: 11, font, color: rgb(0.22, 0.74, 0.97) });
+        }
+        applied.push(`Added header "${op.text}"`);
+      } else if (kind === "footer" && (op.text || op.pageNumbers)) {
+        for (let i = 0; i < total; i++) {
+          const page = pdfDoc.getPage(i);
+          const { width } = page.getSize();
+          const label = op.pageNumbers ? `${op.text ? op.text + " • " : ""}Page ${i + 1} of ${total}` : String(op.text);
+          page.drawText(label, { x: 24, y: 16, size: 9, font: regularFont, color: rgb(0.35, 0.42, 0.52) });
+          page.drawLine({ start: { x: 24, y: 28 }, end: { x: width - 24, y: 28 }, thickness: 0.5, color: rgb(0.75, 0.8, 0.88) });
+        }
+        applied.push(`Added footer`);
+      } else if (kind === "watermark" && op.text) {
+        const opacity = Math.max(0.05, Math.min(0.8, Number(op.opacity) || 0.22));
+        const size = Math.max(16, Math.min(96, Number(op.size) || 44));
+        for (let i = 0; i < total; i++) {
+          const page = pdfDoc.getPage(i);
+          const { width, height } = page.getSize();
+          page.drawText(String(op.text), {
+            x: width * 0.18,
+            y: height * 0.42,
+            size,
+            font,
+            color: rgb(0.55, 0.12, 0.18),
+            opacity,
+            rotate: degrees(35)
           });
         }
+        applied.push(`Added watermark "${op.text}"`);
+      } else if (kind === "text" && op.text) {
+        const pIdx = Math.max(0, Math.min(total - 1, (Number(op.page) || 1) - 1));
+        const page = pdfDoc.getPage(pIdx);
+        page.drawText(String(op.text), {
+          x: Number(op.x) || 40,
+          y: Number(op.y) || page.getSize().height - 60,
+          size: Number(op.size) || 12,
+          font: regularFont,
+          color: rgb(0.1, 0.12, 0.2)
+        });
+        applied.push(`Stamped text on page ${pIdx + 1}`);
       }
     }
 
-    const bytes = await baseDoc.save();
+    const bytes = await pdfDoc.save();
+    return {
+      pdfBlob: new Blob([bytes], { type: "application/pdf" }),
+      summary: applied.length ? applied.join(" • ") : "Saved PDF",
+      pageCount: pdfDoc.getPageCount()
+    };
+  }
+
+  async function mergePdfs(pdfBuffers) {
+    if (!window.PDFLib) throw new Error("pdf-lib not loaded yet.");
+    const { PDFDocument } = window.PDFLib;
+    const merged = await PDFDocument.create();
+    for (const buf of pdfBuffers) {
+      const src = await PDFDocument.load(buf.slice(0));
+      const pages = await merged.copyPages(src, src.getPageIndices());
+      pages.forEach((p) => merged.addPage(p));
+    }
+    const bytes = await merged.save();
     return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  async function editPdfWithSpec(pdfBuffers, spec) {
+    const ops = Array.isArray(spec?.operations) ? [...spec.operations] : [];
+    if (spec?.header) ops.push({ op: "header", text: spec.header });
+    if (spec?.footer) ops.push({ op: "footer", text: spec.footer, pageNumbers: true });
+    if (spec?.watermark) ops.push({ op: "watermark", text: spec.watermark, opacity: spec.opacity || 0.22 });
+    if (spec?.rotate) ops.push({ op: "rotate", degrees: Number(spec.rotate), pages: spec.pages || "all" });
+    if (spec?.extractPages) ops.push({ op: "extract_pages", pages: spec.extractPages });
+    if (spec?.deletePages) ops.push({ op: "delete_pages", pages: spec.deletePages });
+
+    let baseBuf = pdfBuffers[0];
+    if (pdfBuffers.length > 1) {
+      const mergedBlob = await mergePdfs(pdfBuffers);
+      baseBuf = await mergedBlob.arrayBuffer();
+    }
+    return await applyPdfOperations(baseBuf, ops);
   }
 
   async function imagesToPdf(imageDataUrls) {
@@ -590,109 +691,265 @@
     const { PDFDocument } = window.PDFLib;
     const doc = await PDFDocument.create();
     for (const url of imageDataUrls) {
-      const res = await fetch(url);
-      const buf = await res.arrayBuffer();
-      const img = url.includes("image/png") ? await doc.embedPng(buf) : await doc.embedJpg(buf);
+      const bytes = await fetch(url).then((r) => r.arrayBuffer());
+      const img = url.includes("image/png") ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
       const page = doc.addPage([img.width, img.height]);
       page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
     }
-    const bytes = await doc.save();
-    return new Blob([bytes], { type: "application/pdf" });
+    const out = await doc.save();
+    return new Blob([out], { type: "application/pdf" });
+  }
+
+  async function editSpreadsheet(arrayBuffer, fileName, operations) {
+    if (!window.XLSX) throw new Error("SheetJS not loaded yet.");
+    const wb = window.XLSX.read(arrayBuffer.slice(0), { type: "array" });
+    const sheetName = wb.SheetNames[0];
+    let rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" });
+    let exportFmt = fileName.toLowerCase().endsWith(".csv") ? "csv" : "xlsx";
+    const applied = [];
+
+    for (const op of (operations || [])) {
+      const kind = String(op.op || "").toLowerCase();
+      if (kind === "filter_rows" && op.contains) {
+        const needle = String(op.contains).toLowerCase();
+        rows = rows.filter((r) => {
+          if (op.column && op.column in r) return String(r[op.column]).toLowerCase().includes(needle);
+          return Object.values(r).some((v) => String(v).toLowerCase().includes(needle));
+        });
+        applied.push(`Filtered rows matching "${op.contains}"`);
+      } else if (kind === "sort" && op.column) {
+        const dir = op.direction === "desc" ? -1 : 1;
+        rows.sort((a, b) => String(a[op.column] ?? "").localeCompare(String(b[op.column] ?? ""), undefined, { numeric: true }) * dir);
+        applied.push(`Sorted by ${op.column}`);
+      } else if (kind === "replace" && op.find !== undefined) {
+        rows = rows.map((r) => {
+          const copy = { ...r };
+          for (const k of Object.keys(copy)) {
+            if (!op.column || op.column === k) {
+              copy[k] = String(copy[k]).split(String(op.find)).join(String(op.replace ?? ""));
+            }
+          }
+          return copy;
+        });
+        applied.push(`Replaced "${op.find}"`);
+      } else if (kind === "export" && op.format) {
+        exportFmt = op.format === "csv" ? "csv" : "xlsx";
+      }
+    }
+
+    const newWs = window.XLSX.utils.json_to_sheet(rows);
+    const newWb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(newWb, newWs, sheetName);
+
+    let blob;
+    const base = fileName.replace(/\.[^.]+$/, "");
+    const outName = `edited_${base}.${exportFmt}`;
+    if (exportFmt === "csv") {
+      const csvStr = window.XLSX.utils.sheet_to_csv(newWs);
+      blob = new Blob([csvStr], { type: "text/csv;charset=utf-8" });
+    } else {
+      const outArr = window.XLSX.write(newWb, { bookType: "xlsx", type: "array" });
+      blob = new Blob([outArr], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
+    const columns = rows.length ? Object.keys(rows[0]) : [];
+    return { blob, fileName: outName, previewRows: rows.slice(0, 12), columns, summary: applied.join(" • ") || "Exported spreadsheet" };
+  }
+
+  async function editImageCanvas(dataUrl, operations) {
+    const img = await loadImageEl(dataUrl);
+    let targetW = img.naturalWidth || img.width;
+    let targetH = img.naturalHeight || img.height;
+    let rotateDeg = 0;
+    let flipH = false;
+    let flipV = false;
+    let brightness = 100;
+    let contrast = 100;
+    let saturate = 100;
+    let grayscale = false;
+    let blur = 0;
+    let watermarkText = "";
+    let outFormat = "image/png";
+    const applied = [];
+
+    for (const op of (operations || [])) {
+      const kind = String(op.op || "").toLowerCase();
+      if (kind === "resize") {
+        if (Number(op.width) > 0) targetW = Number(op.width);
+        if (Number(op.height) > 0) targetH = Number(op.height);
+        applied.push(`Resized to ${targetW}x${targetH}`);
+      } else if (kind === "rotate") {
+        rotateDeg = (rotateDeg + (Number(op.degrees) || 90)) % 360;
+        applied.push(`Rotated ${op.degrees || 90}°`);
+      } else if (kind === "flip_h") {
+        flipH = !flipH;
+        applied.push("Flipped horizontally");
+      } else if (kind === "flip_v") {
+        flipV = !flipV;
+        applied.push("Flipped vertically");
+      } else if (kind === "filter") {
+        if (op.brightness) brightness = Number(op.brightness);
+        if (op.contrast) contrast = Number(op.contrast);
+        if (op.saturate) saturate = Number(op.saturate);
+        if (op.grayscale) grayscale = true;
+        if (op.blur) blur = Number(op.blur);
+        applied.push("Applied color filters");
+      } else if (kind === "watermark" && op.text) {
+        watermarkText = String(op.text);
+        applied.push(`Added watermark "${watermarkText}"`);
+      } else if (kind === "convert" && op.format) {
+        outFormat = op.format;
+        applied.push(`Converted to ${outFormat.split("/")[1]}`);
+      }
+    }
+
+    const swap = rotateDeg === 90 || rotateDeg === 270;
+    const canvas = document.createElement("canvas");
+    canvas.width = swap ? targetH : targetW;
+    canvas.height = swap ? targetW : targetH;
+    const ctx = canvas.getContext("2d");
+
+    ctx.save();
+    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) grayscale(${grayscale ? 100 : 0}%) blur(${blur}px)`;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((rotateDeg * Math.PI) / 180);
+    ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+    ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH);
+    ctx.restore();
+
+    if (watermarkText) {
+      ctx.save();
+      ctx.font = `bold ${Math.max(18, Math.round(canvas.width * 0.045))}px Inter, sans-serif`;
+      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.textAlign = "right";
+      ctx.fillText(watermarkText, canvas.width - 20, canvas.height - 20);
+      ctx.restore();
+    }
+
+    const outDataUrl = canvas.toDataURL(outFormat, 0.92);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, outFormat, 0.92));
+    return {
+      blob,
+      dataUrl: outDataUrl,
+      width: canvas.width,
+      height: canvas.height,
+      ext: outFormat.split("/")[1].replace("jpeg", "jpg"),
+      summary: applied.join(" • ") || "Edited image"
+    };
+  }
+
+  async function editAudioWav(arrayBuffer, operations) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    let startSec = 0;
+    let endSec = decoded.duration;
+    let gainVal = 1.0;
+    let fadeIn = 0;
+    let fadeOut = 0;
+
+    for (const op of (operations || [])) {
+      if (op.op === "trim") {
+        startSec = Math.max(0, Number(op.start) || 0);
+        if (Number(op.end) > startSec) endSec = Math.min(decoded.duration, Number(op.end));
+      } else if (op.op === "gain") {
+        gainVal = Math.max(0.1, Math.min(4.0, Number(op.gain) || 1.0));
+      } else if (op.op === "fade") {
+        fadeIn = Math.max(0, Number(op.fadeIn) || 0);
+        fadeOut = Math.max(0, Number(op.fadeOut) || 0);
+      }
+    }
+
+    const sr = decoded.sampleRate;
+    const startIdx = Math.floor(startSec * sr);
+    const endIdx = Math.max(startIdx + 1, Math.floor(endSec * sr));
+    const len = endIdx - startIdx;
+    const outBuf = ctx.createBuffer(decoded.numberOfChannels, len, sr);
+    const fadeInSamples = Math.floor(fadeIn * sr);
+    const fadeOutSamples = Math.floor(fadeOut * sr);
+
+    for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+      const src = decoded.getChannelData(ch);
+      const dst = outBuf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        let s = src[startIdx + i] * gainVal;
+        if (fadeInSamples > 0 && i < fadeInSamples) s *= i / fadeInSamples;
+        if (fadeOutSamples > 0 && i > len - fadeOutSamples) s *= (len - i) / fadeOutSamples;
+        dst[i] = Math.max(-1, Math.min(1, s));
+      }
+    }
+    ctx.close().catch(() => {});
+    const wavBlob = audioBufferToWavBlob(outBuf);
+    return { wavBlob, wavUrl: URL.createObjectURL(wavBlob), duration: outBuf.duration };
   }
 
   async function buildDocxBlob(title, text) {
     if (!window.JSZip) throw new Error("JSZip not loaded.");
     const zip = new window.JSZip();
-    zip.file("[Content_Types].xml",
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-      '<Default Extension="xml" ContentType="application/xml"/>' +
-      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-      '</Types>'
-    );
-    zip.folder("_rels").file(".rels",
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
-      '</Relationships>'
-    );
-    const paras = [title, ...String(text || "").split(/\r?\n/)].map((line) =>
+    zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`);
+    zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`);
+    const paragraphs = [title, ...String(text || "").split(/\r?\n/)].map((line) =>
       `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
     ).join("");
-    zip.folder("word").file("document.xml",
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-      paras +
-      '</w:body></w:document>'
-    );
-    return await zip.generateAsync({ type: "blob" });
+    zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}</w:body></w:document>`);
+    return await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
 
-  function buildHeadedPdfBlob(title, bodyText) {
-    if (!window.jspdf) throw new Error("jsPDF not loaded.");
-    const { jsPDF } = window.jspdf;
+  function buildHeadedPdfBlob(title, text) {
+    const jsPDF = window.jspdf?.jsPDF;
+    if (!jsPDF) throw new Error("jsPDF not loaded.");
     const doc = new jsPDF({ unit: "pt", format: "a4" });
-    const pw = doc.internal.pageSize.getWidth();
-    const ph = doc.internal.pageSize.getHeight();
-    doc.setFillColor(10, 14, 26);
-    doc.rect(0, 0, pw, 56, "F");
-    doc.setTextColor(34, 211, 238);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(14);
-    doc.text("OCTOPINE AI", 36, 26);
-    doc.setTextColor(241, 245, 249);
-    doc.setFontSize(11);
-    doc.text(String(title || "Report").slice(0, 72), 36, 44);
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
 
-    doc.setTextColor(15, 23, 42);
+    const drawHeader = () => {
+      doc.setFillColor(11, 17, 32);
+      doc.rect(0, 0, pageW, 54, "F");
+      doc.setTextColor(56, 189, 248);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.text(String(title || "Octopine Executive Document").slice(0, 64), 36, 33);
+    };
+
+    drawHeader();
+    doc.setTextColor(30, 41, 59);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(10.5);
-    const lines = doc.splitTextToSize(String(bodyText || ""), pw - 72);
-    let y = 84;
+    doc.setFontSize(11);
+    const lines = doc.splitTextToSize(String(text || ""), pageW - 72);
+    let y = 80;
     for (const line of lines) {
-      if (y > ph - 48) {
+      if (y > pageH - 50) {
         doc.addPage();
-        y = 48;
+        drawHeader();
+        doc.setTextColor(30, 41, 59);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(11);
+        y = 80;
       }
       doc.text(line, 36, y);
-      y += 15;
+      y += 16;
     }
     return doc.output("blob");
   }
 
-  async function exportContent(format, title, content, extra = {}) {
-    const safe = String(title || "octopine_export").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 36);
-    if (format === "headedpdf") {
-      downloadBlob(buildHeadedPdfBlob(title, content), `${safe}.pdf`);
+  async function exportContent(format, title, text) {
+    const safe = String(title || "octopine_export").replace(/[^a-z0-9_-]/gi, "_").slice(0, 40);
+    if (format === "pdf") {
+      downloadBlob(buildHeadedPdfBlob(title, text), `${safe}.pdf`);
     } else if (format === "docx") {
-      downloadBlob(await buildDocxBlob(title, content), `${safe}.docx`);
-    } else if (format === "xlsx" && window.XLSX) {
-      const rows = String(content || "").split(/\r?\n/).map((r) => r.split(","));
-      const ws = window.XLSX.utils.aoa_to_sheet(rows);
-      const wb = window.XLSX.utils.book_new();
-      window.XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-      const out = window.XLSX.write(wb, { bookType: "xlsx", type: "array" });
-      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${safe}.xlsx`);
-    } else if (format === "csv") {
-      downloadBlob(new Blob([content], { type: "text/csv;charset=utf-8" }), `${safe}.csv`);
-    } else if (format === "md") {
-      downloadBlob(new Blob([content], { type: "text/markdown;charset=utf-8" }), `${safe}.md`);
-    } else if (format === "html") {
-      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>body{font-family:Inter,sans-serif;max-width:820px;margin:40px auto;line-height:1.6;padding:0 16px;}</style></head><body><h1>${escapeXml(title)}</h1><pre style="white-space:pre-wrap;font-family:inherit;">${escapeXml(content)}</pre></body></html>`;
-      downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${safe}.html`);
+      downloadBlob(await buildDocxBlob(title, text), `${safe}.docx`);
     } else if (format === "json") {
-      downloadBlob(new Blob([JSON.stringify(extra.thread || { title, content }, null, 2)], { type: "application/json" }), `${safe}.json`);
-    } else if (format === "txt") {
-      downloadBlob(new Blob([content], { type: "text/plain;charset=utf-8" }), `${safe}.txt`);
-    } else if (format === "mp3") {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: content.slice(0, 1800), speaker: extra.speaker || "asteria" })
-      });
-      if (!res.ok) throw new Error("TTS export failed");
-      downloadBlob(await res.blob(), `${safe}.mp3`);
+      downloadBlob(new Blob([JSON.stringify({ title, text }, null, 2)], { type: "application/json" }), `${safe}.json`);
+    } else {
+      downloadBlob(new Blob([`# ${title}\n\n${text}`], { type: "text/markdown" }), `${safe}.md`);
     }
   }
 
@@ -704,8 +961,13 @@
     readAnyFile,
     synthesizeMusic,
     renderVideoFromPlan,
+    applyPdfOperations,
+    mergePdfs,
     editPdfWithSpec,
     imagesToPdf,
+    editSpreadsheet,
+    editImageCanvas,
+    editAudioWav,
     buildDocxBlob,
     buildHeadedPdfBlob,
     exportContent
